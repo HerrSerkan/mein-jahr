@@ -10,6 +10,7 @@
   };
 
   const store = new Store(), L = new Logic(store);
+  const post = new Post(store, (n) => toast(n === 1 ? 'Claude hat 1 Eintrag gemacht' : 'Claude hat ' + n + ' Einträge gemacht'));
   let sync = null, downloads = null, today = Dates.today(), hiddenAt = 0, dragging = false;
   const ui = {
     tab: 'heute', day: today, cal: 'w', range: 0, anchor: today, j: 0, per: 'm', refM: Dates.ym(today),
@@ -197,7 +198,7 @@
         ${v.id ? group('Tagesziele dazu', list(store.all('d').filter((t) => t.goal === v.id).sort((a, b) => b.date.localeCompare(a.date)).map((t) => `<div class="row ${t.done ? 'done' : ''}" data-k="${t.id}"><span class="tx"><b>${esc(t.title)}</b></span><span class="val">${Dates.short(t.date)}</span></div>`), 'Noch keine. Im Bereich Woche kannst du Tagesziele diesem Ziel zuordnen.')) + del('delGoal', 'Ziel löschen') : ''}`
     },
     pickTop: { title: 'Top 3 wählen', body: (v) => `${list(L.goals().filter((g) => !g.top && !g.done).map((g) => `<button type="button" class="row" data-k="${g.id}" data-act="setTop" data-id="${g.id}" data-n="${v.n}"><span class="tx"><b>${esc(g.title)}</b></span></button>`), 'Leg zuerst ein Ziel an, dann kannst du es hier auswählen.')}<button type="button" class="btn" data-act="newGoal" data-top="${v.n}">Neues Ziel</button>` },
-    frage: { title: 'Frage für Claude', body: (v) => `<div class="card">${varea(v, 'text', 'Text markieren, kopieren und bei Claude einfügen')}</div>` },
+    frage: { title: 'Für Claude', body: (v) => `<div class="card">${varea(v, 'text', 'Text markieren, kopieren und bei Claude einfügen')}</div>` },
     cats: { title: 'Kategorien', body: () => `${list(L.cats().map((c) => `<button type="button" class="row" data-k="${c.id}" data-act="editCat" data-id="${c.id}"><span class="tx"><b>${esc(c.name)}</b></span><span class="val">${icon('right', 21)}</span></button>`), 'Noch keine Kategorien.')}<button type="button" class="btn" data-act="newCat">Neue Kategorie</button>` },
     cat: { title: (v) => v.id ? 'Kategorie' : 'Neue Kategorie', save: 'saveCat', body: (v) => `<div class="card">${vin(v, 'name', 'Name', 'data-enter="saveCat" enterkeyhint="done" placeholder="Name der Kategorie"')}</div>${v.id ? del('delCat', 'Kategorie löschen') : ''}` },
     entry: { title: 'Eintrag', save: 'saveEntry', body: (v) => `<div class="card">${vin(v, 'title', 'Überschrift')}${varea(v, 'text', 'Text')}${vin(v, 'date', 'Datum', 'type="date"')}</div>${del('delEntry', 'Eintrag löschen')}` },
@@ -205,9 +206,10 @@
       title: 'Einstellungen', body: () => {
         const [a, b] = syncText();
         return `${group('Alle Geräte', `<div class="list"><div class="row"><span class="tx"><b>${esc(a)}</b><small>${esc(b)}</small></span></div>${sync ? '<button type="button" class="row link" data-act="syncNow">Jetzt abgleichen</button>' : ''}${IN_CLAUDE ? '' : sync ? '<button type="button" class="row link" data-act="copyCode">Code für weiteres Gerät kopieren</button><button type="button" class="row danger" data-act="unlink">Verbindung auf diesem Gerät trennen</button>' : '<button type="button" class="row link" data-act="link">Geräte verbinden</button>'}</div>`)}
+        ${IN_CLAUDE ? '' : group('Claude trägt ein', `<div class="list"><div class="row"><span class="tx"><b>${post.key ? 'Freigeschaltet' : 'Noch nicht freigeschaltet'}</b><small>${post.key ? 'Was du Claude im Chat sagst, erscheint hier von selbst. Claude kann deine Einträge nicht lesen.' : 'Claude kann dann im Chat für dich eintragen, aber nichts lesen.'}</small></span></div><button type="button" class="row link" data-act="postCode">${post.key ? 'Code noch einmal zeigen' : 'Claude freischalten'}</button>${post.key ? '<button type="button" class="row danger" data-act="postOff">Claude sperren</button>' : ''}</div>`)}
         ${group('Backup', `<div class="list">${IN_CLAUDE && !downloads ? '' : '<button type="button" class="row link" data-act="export">Alles als Datei sichern</button>'}<button type="button" class="row link" data-act="import">Backup einlesen</button></div>`)}
         ${IN_CLAUDE || matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '' : group('Als App auf iPhone und iPad', '<div class="card"><ol class="steps"><li>Diese Seite in Safari öffnen.</li><li>Auf Teilen tippen.</li><li>„Zum Home-Bildschirm“ wählen.</li></ol></div>')}
-        ${store.persistent || IN_CLAUDE ? '' : '<p class="small danger">Dieser Browser speichert gerade nichts dauerhaft auf dem Gerät. Schalte den privaten Modus aus.</p>'}<p class="small">${[...store.recs.values()].filter((r) => !r.del).length} Datensätze gespeichert</p>`;
+        ${store.persistent || IN_CLAUDE ? '' : '<p class="small danger">Dieser Browser speichert gerade nichts dauerhaft auf dem Gerät. Schalte den privaten Modus aus.</p>'}<p class="small">${[...store.recs.values()].filter((r) => !r.del && r.id[0] !== 's').length} Datensätze gespeichert</p>`;
       }
     },
     link: {
@@ -445,6 +447,11 @@
       i.click();
     },
 
+    async postCode() {
+      let code; try { code = post.key?.code || await post.create(); } catch (e) { toast('Das klappt in diesem Browser nicht.'); return; }
+      ask('Code für Claude', 'Kopiere ihn und füge ihn im Chat ein. Er ist kein Passwort: Man kann damit nur etwas einwerfen, nichts lesen.', { label: 'Code kopieren', fn: () => { navigator.clipboard.writeText(code).then(() => toast('Code kopiert'), () => open('frage', { text: code })); } });
+    },
+    postOff() { ask('Claude sperren?', 'Claude kann dann nichts mehr eintragen. Was schon da ist, bleibt.', { label: 'Sperren', danger: true, fn: () => store.remove(Post.KEY) }); },
     syncNow() { flushRef(); sync?.run(); },
     link: () => open('link', { repo: '', token: '', code: '', err: '' }),
     async doLink() {
@@ -541,7 +548,7 @@
       sync = new ClaudeSync(store, later);
       sync.start().catch(() => sync.set('error', 'Der Speicher ist gerade nicht erreichbar. Bitte lade die Seite neu.'));
       claude.use('downloads').then((d) => { downloads = d; later(); }).catch(() => {});
-    } else { const cfg = keep.get('github'); if (cfg) connect(cfg); }
+    } else { const cfg = keep.get('github'); if (cfg) connect(cfg); post.start(); }
     render();
     document.documentElement.dataset.ready = '1';
   }
@@ -550,7 +557,7 @@
   if (!IN_CLAUDE) try {
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       const had = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); })).catch(() => {});
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r?.update().catch(() => {}); })).catch(() => {});
       let once = false; // neue Version: neu laden, sobald gerade nichts offen ist
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!had || once) return; once = true;

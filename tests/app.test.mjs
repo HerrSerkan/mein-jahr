@@ -163,6 +163,29 @@ test('Vorschläge holen: kopiert Ziel und Stand, aber kein Journal; ohne Zwische
   await btn(p, 'Sichern').click(); await p.locator('[data-act=editGoal]', { hasText: 'ZZZ' }).waitFor();
 });
 
+test('Briefkasten: nur diese App liest mit, nichts doppelt, Eigenes und Gelöschtes bleibt, Reflexion wird ergänzt', async () => {
+  const box = { items: [] }, Post = new Function(readFileSync(new URL('js/post.js', root), 'utf8') + ';return Post')();
+  const p = await device({ time: null, init: () => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.clip = t; } } }); } });
+  await p.route('**/post.json*', (r) => r.fulfill({ json: box }));
+  const day = await p.evaluate(() => Dates.today()), look = async () => { await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForTimeout(400); };
+  await habit(p, 'Eigene');
+  await btn(p, 'Einstellungen').click(); await btn(p, 'Claude freischalten').click(); await btn(p, 'Code kopieren').click(); await p.getByText('Freigeschaltet', { exact: true }).waitFor(); await btn(p, 'Fertig').click();
+  const code = await p.evaluate(() => window.clip); assert.match(code, /^MJ1\.[\w-]{87}$/);
+  const u = Date.now(), H = (id, name) => ({ id: 'h_2027-01_' + id, u, name, extra: '', freq: 'day', times: 3, start: day, end: null, sort: 9 });
+  box.items.push(await Post.seal(code, { records: [H('aaaa', 'Neu'), H('bbbb', 'eigene '), { id: 'r_2026-00_gut', u, text: 'TTT' }, { id: 's_2027-00_post', u: u + 1e6, code: 'x' }] }));
+  box.items.push(await Post.seal((await Post.newKey()).code, { records: [H('cccc', 'Fremd')] }));
+  assert.ok(!JSON.stringify(box).includes('Neu'));
+  await look(); await p.locator('[data-act=habit]', { hasText: 'Neu' }).waitFor();
+  assert.deepEqual(await p.locator('[data-act=habit] b').allInnerTexts(), ['Eigene', 'Neu']);
+  box.items.push(await Post.seal(code, { patches: [{ id: 'h_2027-01_aaaa', u: u + 1, set: { name: 'Anders' } }], records: [{ id: 'r_2026-00_gut', u: u + 1, text: 'ZZZ' }] }));
+  await look(); await p.locator('[data-act=habit]', { hasText: 'Anders' }).waitFor();
+  assert.equal(await p.evaluate(async () => { const s = new Store(); await s.load(); return s.get('r_2026-00_gut').text; }), 'TTT\nZZZ');
+  await btn(p, 'Bearbeiten').click(); await p.locator('[data-act=editHabit]', { hasText: 'Anders' }).click(); await btn(p, 'Gewohnheit löschen').click(); await btn(p, 'Löschen').click(); await btn(p, 'Fertig').click();
+  await p.reload(); await p.waitForSelector('html[data-ready]'); await look(); await p.waitForTimeout(300);
+  assert.deepEqual(await p.locator('[data-act=habit] b').allInnerTexts(), ['Eigene']);
+  assert.ok(!(await p.evaluate(async () => { const s = new Store(); await s.load(); return JSON.stringify(s.exportData()); })).includes('s_2027'), 'Schlüssel nicht im Backup');
+});
+
 test('Top 3 ist auf drei begrenzt, Kategorien umbenennen, anlegen, löschen', async () => {
   const p = await device(); await tab(p, 'Ziele');
   for (const n of ['1a', '2b', '3c', '4d']) { await p.getByLabel('Ziel hinzufügen').fill(n); if (n === '1a') await btn(p, 'Karriere').click(); await btn(p, 'Ziel speichern').click(); }

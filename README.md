@@ -13,6 +13,14 @@ Im Code stehen keine persönlichen Inhalte. Einträge liegen im Browser des Ger�
 
 In der App: Einstellungen → „Geräte verbinden“. Die Schritte stehen dort. Abgeglichen wird beim Öffnen, kurz nach jeder Änderung und alle 10 Sekunden, solange die App offen ist. Ändern zwei Geräte denselben Eintrag, gilt die spätere Änderung.
 
+## Claude trägt ein (Briefkasten)
+
+`post.json` enthält nur verschlüsselte Einträge, `post-code.txt` den öffentlichen Code der App (kann nur verschlüsseln). Nie Klartext in dieses Repository legen.
+
+    node tests/einwerfen.mjs /pfad/ausserhalb/eintraege.json   # {"records":[…],"patches":[{"id","u","set":{…}}]}
+
+Danach `post.json` committen und pushen. Die App sieht beim Öffnen und alle 30 Sekunden nach.
+
 ## Ändern
 
     node tests/version.mjs        # nach jeder Änderung, sonst sehen Geräte die alte Version

@@ -3,7 +3,7 @@
 // Gelöschtes bleibt als leere Markierung {id, u, del} stehen, damit es auf allen Geräten verschwindet.
 //
 // Art steht am Anfang der id: h Gewohnheit, c Häkchen, e Termin, d Tagesziel, g Jahresziel,
-// k Kategorie, j Journaleintrag, r Reflexion.
+// k Kategorie, j Journaleintrag, r Reflexion, s Schlüssel des Briefkastens (nie im Backup).
 class Store {
   constructor(name = 'mein-jahr') {
     this.name = name;
@@ -43,7 +43,7 @@ class Store {
   }
 
   static valid(r) {
-    return !!r && typeof r === 'object' && typeof r.id === 'string' && /^[hcedgkjr]_[\w.-]{4,80}$/.test(r.id) && Number.isFinite(r.u);
+    return !!r && typeof r === 'object' && typeof r.id === 'string' && /^[hcedgkjrs]_[\w.-]{4,80}$/.test(r.id) && Number.isFinite(r.u);
   }
 
   get(id) { const r = this.recs.get(id); return r && !r.del ? r : null; }
@@ -79,14 +79,14 @@ class Store {
   }
 
   exportData() {
-    return { app: 'mein-jahr', version: 1, exportedAt: new Date().toISOString(), records: [...this.recs.values()].filter((r) => !r.del) };
+    return { app: 'mein-jahr', version: 1, exportedAt: new Date().toISOString(), records: [...this.recs.values()].filter((r) => !r.del && r.id[0] !== 's') };
   }
 
   static readBackup(text) {
     let d;
     try { d = JSON.parse(text); } catch (e) { throw new Error('Das ist keine lesbare Backup-Datei.'); }
     if (d?.app !== 'mein-jahr' || !Array.isArray(d.records)) throw new Error('Diese Datei ist kein Backup dieser App.');
-    const ok = d.records.filter(Store.valid);
+    const ok = d.records.filter((r) => Store.valid(r) && r.id[0] !== 's');
     if (ok.length !== d.records.length) throw new Error('Das Backup ist beschädigt. Es wurde nichts geändert.');
     return d;
   }
@@ -95,7 +95,7 @@ class Store {
   importData(d, replace) {
     if (!replace) { const n = this.merge(d.records); if (n) this.onChange(true); return n; }
     const ids = new Set(d.records.map((r) => r.id));
-    const gone = [...this.recs.values()].filter((r) => !r.del && !ids.has(r.id)).map((r) => this.tomb(r.id));
+    const gone = [...this.recs.values()].filter((r) => !r.del && r.id[0] !== 's' && !ids.has(r.id)).map((r) => this.tomb(r.id));
     this.save([...gone, ...d.records.map((r) => ({ ...r, del: 0, u: this.stamp(r.id) }))]);
     return d.records.length;
   }
