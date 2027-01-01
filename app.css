@@ -47,6 +47,8 @@ svg { display: block; flex: none; }
 .streak b { display: block; font-size: 28px; line-height: 1.2; font-weight: 700; color: var(--acc); }
 .segs { display: flex; gap: 5px; }
 .segs i { flex: 1; height: 10px; border-radius: 5px; background: var(--fill); transition: background .3s; }
+.left { display: flex; justify-content: space-between; padding: 0 3px; font-size: 15px; color: var(--mut); font-variant-numeric: tabular-nums; }
+.left b { font-weight: 600; color: var(--ink); }
 .segs i.on { background: var(--acc); }
 
 /* Gruppen, Karten, Listen */
@@ -65,6 +67,7 @@ button.row:active, .row > .tap:active { opacity: .6; }
 .tx b { font-weight: 500; }
 .tx small, .small { font-size: 13px; color: var(--mut); }
 .val { font-size: 15px; color: var(--mut); white-space: nowrap; }
+.tx small.due { color: var(--acc); }
 .row.dim .tx b { color: var(--mut); }
 .done b { text-decoration: line-through; color: var(--mut); }
 .empty { color: var(--mut); padding: 21px 0; }

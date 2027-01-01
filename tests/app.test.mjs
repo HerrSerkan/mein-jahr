@@ -135,6 +135,22 @@ test('Kalender: Termin mit Wiederholung, Monatsansicht, Tagesziel mit Jahresziel
   await p.locator('[data-act=todo]').click(); await tab(p, 'Ziele'); assert.match(await p.locator('#main').innerText(), /1 von 1 Tageszielen erledigt/);
 });
 
+test('Countdown fürs Jahr und für Ziele, Zähler pro Woche und insgesamt', async () => {
+  const p = await device({ time: '2027-01-03T10:00:00' });
+  assert.match(await p.locator('.left').innerText(), /Tag 3 von 365\s*Noch 362 Tage/);
+  await habit(p, 'AAA');
+  await p.evaluate(async () => { const s = new Store(); await s.load(); const h = s.all('h')[0].id; s.put({ id: 'c_2027-01-02_' + h, h, date: '2027-01-02', on: true }); s.put({ id: h, start: '2027-01-01' }); await new Promise((r) => setTimeout(r, 200)); });
+  await p.locator('[data-act=habit]').click(); await p.getByText('2× diese Woche').waitFor();
+  await p.clock.setSystemTime(new Date('2027-01-04T10:00:00+01:00')); await p.clock.runFor(21000); // Montag: neue Woche
+  await p.getByText('0× diese Woche').waitFor();
+  await tab(p, 'Übersicht'); assert.match(await p.locator('#main').innerText(), /0 von 7[\s\S]*Insgesamt 2×/);
+  await tab(p, 'Ziele'); await btn(p, 'Ziel in Finanzen anlegen').click(); await p.locator('#v-title').fill('ZZZ'); await p.locator('#v-due').fill('2027-01-14'); await btn(p, 'Sichern').click();
+  await p.getByText('Noch 10 Tage · bis 14. Jan. 2027').waitFor();
+  await p.clock.setSystemTime(new Date('2027-01-15T10:00:00+01:00')); await p.clock.runFor(21000); await tab(p, 'Ziele');
+  await p.getByText('Seit 1 Tag fällig').waitFor();
+  await p.clock.setSystemTime(new Date('2027-12-31T10:00:00+01:00')); await p.clock.runFor(21000); assert.match(await p.locator('.left').innerText(), /Tag 365 von 365\s*Letzter Tag/);
+});
+
 test('Top 3 ist auf drei begrenzt, Kategorien umbenennen, anlegen, löschen', async () => {
   const p = await device(); await tab(p, 'Ziele');
   for (const n of ['1a', '2b', '3c', '4d']) { await p.getByLabel('Ziel hinzufügen').fill(n); if (n === '1a') await btn(p, 'Karriere').click(); await btn(p, 'Ziel speichern').click(); }

@@ -40,7 +40,7 @@ class Logic {
   // Tagesstand. Eine x-mal-pro-Woche-Gewohnheit zählt mit, solange ihr Wochenziel noch offen ist.
   day(date) {
     const rows = this.habitsOn(date).map((h) => {
-      const on = this.isOn(h.id, date), week = h.freq === 'week' ? this.weekCount(h.id, date) : 0;
+      const on = this.isOn(h.id, date), week = this.weekCount(h.id, date);
       return { h, on, week, counts: on || h.freq !== 'week' || week < h.times };
     });
     const c = rows.filter((r) => r.counts);
@@ -62,6 +62,14 @@ class Logic {
     let best = 0, run = 0, days = 0;
     for (const d of Dates.range(from, to)) { if (this.complete(d)) { days++; best = Math.max(best, ++run); } else run = 0; }
     return { best, days };
+  }
+
+  // Countdown: wie viele Tage vom Jahr noch übrig sind
+  yearLeft(today, year) {
+    const from = year + '-01-01', to = year + '-12-31', all = Dates.diff(from, to) + 1;
+    if (today < from) return { text: 'Noch nicht gestartet', left: Dates.diff(today, from), pre: true };
+    if (today > to) return null;
+    return { text: `Tag ${Dates.diff(from, today) + 1} von ${all}`, left: Dates.diff(today, to) };
   }
 
   // Kalender
@@ -93,7 +101,7 @@ class Logic {
     const sum = (a, b) => hs.reduce((n, h) => n + this.count(h.id, a, b), 0);
     const rows = hs.map((h) => {
       const n = this.count(h.id, p.from, p.to), goal = h.freq === 'week' ? Math.max(1, Math.round(h.times * days / 7)) : days;
-      return { h, n, goal, pct: Math.min(100, Math.round(n / goal * 100)) };
+      return { h, n, goal, all: this.checks.get(h.id)?.size || 0, pct: Math.min(100, Math.round(n / goal * 100)) };
     }).filter((r) => r.n || ((!r.h.end || r.h.end > p.from) && r.h.start <= p.to));
     const to = p.to > today ? today : p.to;
     return {

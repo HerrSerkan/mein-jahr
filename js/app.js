@@ -43,18 +43,24 @@
   const opts = (items, cur) => items.map(([v, l]) => `<option value="${esc(v)}" ${v === (cur || '') ? 'selected' : ''}>${esc(l)}</option>`).join('');
   const goalOpts = (cur) => opts([['', 'Ohne Jahresziel'], ...L.goals().filter((g) => !g.done || g.id === cur).map((g) => [g.id, g.title])], cur);
 
-  const habitRow = ({ h, on, week, counts }, date, right) => `<button type="button" class="row ${counts ? '' : 'dim'}" data-k="${h.id}" data-act="habit" data-id="${h.id}" data-date="${date}" aria-pressed="${on}">${TICK}<span class="tx"><b>${esc(h.name)}</b>${h.extra ? `<small>${esc(h.extra)}</small>` : ''}${h.freq === 'week' ? `<small>${week} von ${h.times} diese Woche${week >= h.times ? ' – geschafft' : ''}</small>` : ''}</span>${right ? `<span class="val">${right}</span>` : ''}</button>`;
+  const days = (n) => n + (n === 1 ? ' Tag' : ' Tage');
+  const dueText = (g) => { // Countdown eines Ziels
+    if (!g.due || g.done) return '';
+    const n = Dates.diff(today, g.due);
+    return (n > 0 ? 'Noch ' + days(n) : n === 0 ? 'Heute ist der letzte Tag' : 'Seit ' + n * -1 + (n === -1 ? ' Tag' : ' Tagen') + ' fällig') + ' · bis ' + Dates.short(g.due);
+  };
+  const habitRow = ({ h, on, week, counts }, date, right) => `<button type="button" class="row ${counts ? '' : 'dim'}" data-k="${h.id}" data-act="habit" data-id="${h.id}" data-date="${date}" aria-pressed="${on}">${TICK}<span class="tx"><b>${esc(h.name)}</b>${h.extra ? `<small>${esc(h.extra)}</small>` : ''}${h.freq === 'week' ? `<small>${week} von ${h.times} diese Woche${week >= h.times ? ' – geschafft' : ''}</small>` : `<small>${week}× diese Woche</small>`}</span>${right ? `<span class="val">${right}</span>` : ''}</button>`;
   const todoRow = (t) => { const g = t.goal && store.get(t.goal); return `<div class="row" data-k="${t.id}"><button type="button" class="tap ${t.done ? 'done' : ''}" data-act="todo" data-id="${t.id}" aria-pressed="${!!t.done}">${TICK}<span class="tx"><b>${esc(t.title)}</b>${g ? `<small>${esc(g.title)}</small>` : ''}</span></button>${iconBtn('info', 'editTodo', t.title + ' bearbeiten', `data-id="${t.id}"`)}</div>`; };
   const eventRow = (e) => `<button type="button" class="row" data-k="${e.id}" data-act="editEvent" data-id="${e.id}"><span class="time">${e.from ? esc(e.from) : 'Ganzer Tag'}</span><span class="tx"><b>${esc(e.title)}</b>${e.to || e.note || e.rep ? `<small>${esc([e.to && 'bis ' + e.to, { w: 'jede Woche', m: 'jeden Monat', y: 'jedes Jahr' }[e.rep], e.note].filter(Boolean).join(' · '))}</small>` : ''}</span></button>`;
 
   // ---------- Bereiche ----------
   const pages = {
     heute() {
-      const d = L.day(today), todos = L.todos(today), evs = L.events(today), loading = !store.recs.size && sync?.state === 'connecting';
+      const left = L.yearLeft(today, YEAR), d = L.day(today), todos = L.todos(today), evs = L.events(today), loading = !store.recs.size && sync?.state === 'connecting';
       const segs = d.rows.filter((r) => r.counts).map((r) => `<i class="${r.on ? 'on' : ''}"></i>`).join('') || '<i></i>';
       return `<header class="hero"><div class="top"><h1>Heute, ${Dates.dayMonth(today)}</h1>${iconBtn('gear', 'settings', 'Einstellungen')}</div>
         <div class="nums"><div class="big" role="img" aria-label="${d.done} von ${d.total} geschafft">${d.done}<span>/${d.total}</span></div><div class="streak"><b>${L.streak(today)}</b>Tage in Folge</div></div>
-        <div class="segs" aria-hidden="true">${segs}</div></header>
+        <div class="segs" aria-hidden="true">${segs}</div>${left ? `<p class="left"><span>${left.text}</span><b>${left.pre ? 'Start in ' + (left.left === 1 ? '1 Tag' : left.left + ' Tagen') : left.left ? 'Noch ' + days(left.left) : 'Letzter Tag'}</b></p>` : ''}</header>
       ${sync?.state === 'error' ? `<button type="button" class="card entry" data-act="settings"><h3 class="danger">Abgleich gestoppt</h3><p>${esc(sync.msg)}</p></button>` : ''}
       ${group('Checkliste', d.rows.length ? `<div class="list">${d.rows.map((r) => habitRow(r, today, L.count(r.h.id, YEAR + '-01-01', YEAR + '-12-31') + '× ' + YEAR)).join('')}</div>`
         : `<div class="card"><p class="sm">${loading ? 'Deine Einträge werden geladen …' : 'Noch keine Gewohnheiten. Leg deine erste an, dann kannst du sie hier jeden Tag abhaken.'}</p>${loading ? '' : '<button type="button" class="btn" data-act="newHabit">Gewohnheit anlegen</button>'}</div>`,
@@ -87,7 +93,7 @@
       const goals = L.goals(), cats = L.cats(), todos = store.all('d'), top = L.top3();
       const row = (g, lead = '') => {
         const mine = todos.filter((t) => t.goal === g.id), done = mine.filter((t) => t.done).length;
-        return `<button type="button" class="row ${g.done ? 'done' : ''}" data-k="${lead ? 'top-' : ''}${g.id}" data-act="editGoal" data-id="${g.id}">${lead}<span class="tx"><b>${esc(g.title)}</b>${g.note ? `<small>${esc(g.note)}</small>` : ''}${mine.length ? `<small>${done} von ${mine.length} Tageszielen erledigt</small>` : ''}</span>${g.done ? '<span class="val">Erreicht</span>' : ''}${g.top && !lead ? `<span class="val" role="img" aria-label="Top 3">${icon('star', 21)}</span>` : ''}</button>`;
+        return `<button type="button" class="row ${g.done ? 'done' : ''}" data-k="${lead ? 'top-' : ''}${g.id}" data-act="editGoal" data-id="${g.id}">${lead}<span class="tx"><b>${esc(g.title)}</b>${dueText(g) ? `<small class="due">${dueText(g)}</small>` : ''}${g.note ? `<small>${esc(g.note)}</small>` : ''}${mine.length ? `<small>${done} von ${mine.length} Tageszielen erledigt</small>` : ''}</span>${g.done ? '<span class="val">Erreicht</span>' : ''}${g.top && !lead ? `<span class="val" role="img" aria-label="Top 3">${icon('star', 21)}</span>` : ''}</button>`;
       };
       const num = (n) => `<span class="time num">${n}</span>`;
       const slots = [];
@@ -116,7 +122,7 @@
         ${seg('range', [[0, 'Woche'], [1, 'Monat'], [2, 'Jahr']], ui.range)}
         ${pager('movePeriod', label, s.to >= today)}
         <div class="card"><p class="sm">Gewohnheiten</p><p class="sum">${s.total}× <span>abgehakt</span></p>${chart(s.points)}</div>
-        ${list(s.rows.map((r) => `<div class="row col" data-k="${r.h.id}"><div class="between"><b>${esc(r.h.name)}</b><span class="val">${r.n} von ${r.goal}</span></div><div class="bar"><i style="width:${r.pct}%"></i></div></div>`), 'Sobald du Gewohnheiten abhakst, siehst du hier, wie oft.')}
+        ${list(s.rows.map((r) => `<div class="row col" data-k="${r.h.id}"><div class="between"><b>${esc(r.h.name)}</b><span class="val">${r.n} von ${r.goal}</span></div><div class="bar"><i style="width:${r.pct}%"></i></div><small class="small">Insgesamt ${r.all}×</small></div>`), 'Sobald du Gewohnheiten abhakst, siehst du hier, wie oft.')}
         <div class="list">${line('Vollständige Tage', s.days)}${line('Längste Serie', s.best + (s.best === 1 ? ' Tag' : ' Tage'))}${line('Tagesziele erledigt', s.todos.filter((t) => t.done).length + ' von ' + s.todos.length)}${line('Jahresziele erreicht', gs.filter((g) => g.done).length + ' von ' + gs.length)}</div>`;
     },
 
@@ -185,7 +191,7 @@
     },
     todo: { title: () => 'Tagesziel', save: 'saveTodo', body: (v) => `<div class="card">${vin(v, 'title', 'Tagesziel')}${vin(v, 'date', 'Datum', 'type="date"')}${vfield('v-goal', 'Jahresziel', `<select id="v-goal" data-v="goal">${goalOpts(v.goal)}</select>`)}</div>${del('delTodo', 'Tagesziel löschen')}` },
     goal: {
-      title: (v) => v.id ? 'Ziel' : 'Neues Ziel', save: 'saveGoal', body: (v) => `<div class="card">${vin(v, 'title', 'Ziel', 'placeholder="Neues Ziel"')}${varea(v, 'note', 'Notiz (freiwillig)')}</div><div class="card"><p class="sm">Kategorie</p>${catChips(L.cats(), v.cat, 'vCat')}</div>
+      title: (v) => v.id ? 'Ziel' : 'Neues Ziel', save: 'saveGoal', body: (v) => `<div class="card">${vin(v, 'title', 'Ziel', 'placeholder="Neues Ziel"')}${vin(v, 'due', 'Bis wann? (leer = ohne Countdown)', 'type="date"')}${varea(v, 'note', 'Notiz (freiwillig)')}</div><div class="card"><p class="sm">Kategorie</p>${catChips(L.cats(), v.cat, 'vCat')}</div>
         <div class="list"><button type="button" class="row" data-act="vTop" aria-pressed="${!!v.top}">${TICK}<span class="tx"><b>Gehört zu meinen Top 3</b></span></button><button type="button" class="row" data-act="vDone" aria-pressed="${!!v.done}">${TICK}<span class="tx"><b>Ziel erreicht</b></span></button></div>
         ${v.id ? group('Tagesziele dazu', list(store.all('d').filter((t) => t.goal === v.id).sort((a, b) => b.date.localeCompare(a.date)).map((t) => `<div class="row ${t.done ? 'done' : ''}" data-k="${t.id}"><span class="tx"><b>${esc(t.title)}</b></span><span class="val">${Dates.short(t.date)}</span></div>`), 'Noch keine. Im Bereich Woche kannst du Tagesziele diesem Ziel zuordnen.')) + del('delGoal', 'Ziel löschen') : ''}`
     },
@@ -350,14 +356,14 @@
       store.put({ id: store.newId('g'), title, note: '', cat: ui.f.cat, top: 0, done: false, sort: nextSort('g') });
       ui.f.goal = ''; saveDraft(); toast('Ziel gespeichert'); render();
     },
-    newGoal(d) { if (top()?.kind === 'pickTop') ui.sheets.pop(); open('goal', { title: '', note: '', cat: d.cat || '', top: +d.top || 0, done: false }); },
-    editGoal: (d) => { const g = store.get(d.id); open('goal', { id: g.id, title: g.title, note: g.note || '', cat: g.cat || '', top: g.top || 0, done: !!g.done }); },
+    newGoal(d) { if (top()?.kind === 'pickTop') ui.sheets.pop(); open('goal', { title: '', due: '', note: '', cat: d.cat || '', top: +d.top || 0, done: false }); },
+    editGoal: (d) => { const g = store.get(d.id); open('goal', { id: g.id, title: g.title, due: g.due || '', note: g.note || '', cat: g.cat || '', top: g.top || 0, done: !!g.done }); },
     vCat(d) { top().v.cat = d.v; render(); },
     vTop() { const v = top().v, own = store.get(v.id)?.top; if (v.top) v.top = 0; else { v.top = own || L.freeTop(); if (!v.top) ask('Deine Top 3 sind voll', 'Nimm zuerst eines der drei Ziele heraus.'); } render(); },
     vDone() { const v = top().v; v.done = !v.done; render(); },
     saveGoal() {
       const v = top().v; if (!need(v, 'title', 'Gib deinem Ziel einen Namen.')) return;
-      store.put({ id: v.id || store.newId('g'), ...pick(v, ['title', 'note', 'cat', 'top', 'done']), ...(v.id ? {} : { sort: nextSort('g') }) }); close();
+      store.put({ id: v.id || store.newId('g'), ...pick(v, ['title', 'due', 'note', 'cat', 'top', 'done']), ...(v.id ? {} : { sort: nextSort('g') }) }); close();
     },
     delGoal() { const id = top().v.id; askDelete('Ziel löschen?', 'Zugeordnete Tagesziele bleiben erhalten.', () => store.remove(id)); },
     pickTop: (d) => open('pickTop', { n: +d.n }),

@@ -17,6 +17,7 @@ const Dates = (() => {
   const inMonth = (m, day) => m + '-' + p2(Math.min(day, dim(m)));
   const range = (from, to) => { const r = []; for (let d = from; d <= to; d = add(d, 1)) r.push(d); return r; };
   const week = (s) => { const m = monday(s); return range(m, add(m, 6)); };
+  const diff = (a, b) => Math.round((parse(b) - parse(a)) / 864e5); // Tage von a bis b
   const kw = (s) => { // ISO-Kalenderwoche
     const th = parse(add(monday(s), 3)), first = new Date(th.getFullYear(), 0, 1, 12);
     return 1 + Math.floor(Math.round((th - first) / 864e5) / 7);
@@ -25,5 +26,5 @@ const Dates = (() => {
   const long = (s) => DAYS[dow(s)] + ', ' + dayMonth(s);
   const short = (s) => { const d = parse(s), m = MONTHS[d.getMonth()]; return d.getDate() + '. ' + (m.length > 4 ? m.slice(0, 3) + '.' : m) + ' ' + d.getFullYear(); };
   const month = (m) => MONTHS[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4);
-  return { MONTHS, DAYS, DAYS2, iso, parse, today, add, dow, monday, ym, dim, addMonth, inMonth, range, week, kw, dayMonth, long, short, month };
+  return { MONTHS, DAYS, DAYS2, iso, parse, today, add, dow, monday, ym, dim, addMonth, inMonth, range, week, diff, kw, dayMonth, long, short, month };
 })();
