@@ -11,7 +11,7 @@ Im Code stehen keine persönlichen Inhalte. Einträge liegen im Browser des Ger�
 
 ## Geräte verbinden
 
-In der App: Einstellungen → „Geräte verbinden“. Die Schritte stehen dort. Abgeglichen wird beim Öffnen, kurz nach jeder Änderung und alle 10 Sekunden, solange die App offen ist. Ändern zwei Geräte denselben Eintrag, gilt die spätere Änderung.
+In der App: Einstellungen → „Erstes Gerät einrichten“, danach „Weiteres Gerät hinzufügen“. Die Schritte stehen dort. Abgeglichen wird beim Öffnen, kurz nach jeder Änderung und alle 10 Sekunden, solange die App offen ist. Ändern zwei Geräte denselben Eintrag, gilt die spätere Änderung.
 
 ## Claude trägt ein (Briefkasten)
 

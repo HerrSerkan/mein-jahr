@@ -48,6 +48,7 @@ svg { display: block; flex: none; }
 .segs { display: flex; gap: 5px; }
 .segs i { flex: 1; height: 10px; border-radius: 5px; background: var(--fill); transition: background .3s; }
 .left { display: flex; justify-content: space-between; padding: 0 3px; font-size: 15px; color: var(--mut); font-variant-numeric: tabular-nums; }
+.count { display: flex; flex-direction: column; gap: 8px; }
 .left b { font-weight: 600; color: var(--ink); }
 .segs i.on { background: var(--acc); }
 

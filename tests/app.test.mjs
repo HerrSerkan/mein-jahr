@@ -67,7 +67,7 @@ function fakeGitHub({ priv = true } = {}) {
 }
 async function link(p) {
   await p.evaluate(() => { GitHubSync.POLL = 500; GitHubSync.DEBOUNCE = 100; }); // sonst 10 s und 1,2 s
-  await btn(p, 'Einstellungen').click(); await btn(p, 'Geräte verbinden').click();
+  await btn(p, 'Einstellungen').click(); await btn(p, 'Erstes Gerät einrichten').click();
   await p.getByLabel('Repository').fill('ich/daten'); await p.getByLabel('Zugangsschlüssel').fill('schluessel'); await btn(p, 'Verbinden').click();
 }
 
@@ -132,7 +132,7 @@ test('Kalender: Termin mit Wiederholung, Monatsansicht, Tagesziel mit Jahresziel
   await btn(p, 'Monat').click(); assert.match(await p.locator('#main').innerText(), /Januar 2027/);
   assert.equal(await p.locator('.month .dots i:not(.t)').count(), 5);
   await tab(p, 'Heute'); const t = await p.locator('[data-k=plan]').innerText(); assert.match(t, /09:30[\s\S]*EEE[\s\S]*TTT/);
-  await p.locator('[data-act=todo]').click(); await tab(p, 'Ziele'); assert.match(await p.locator('#main').innerText(), /1 von 1 Tageszielen erledigt/);
+  await p.getByText('0 von 1 erledigt').waitFor(); await p.locator('[data-act=todo]').click(); await p.getByText('Alle 1 erledigt').waitFor(); await tab(p, 'Ziele'); assert.match(await p.locator('#main').innerText(), /1 von 1 Tageszielen erledigt/);
 });
 
 test('Countdown fürs Jahr und für Ziele, Zähler pro Woche und insgesamt', async () => {
@@ -232,6 +232,17 @@ test('GitHub-Abgleich: zwei Geräte, offline, gleichzeitige Änderungen, Lösche
   await btn(b, 'Bearbeiten').click(); await b.locator('[data-act=editHabit]', { hasText: 'vonA' }).click(); await btn(b, 'Gewohnheit löschen').click(); await btn(b, 'Löschen').click(); await btn(b, 'Fertig').click();
   await a.getByText('vonA').waitFor({ state: 'detached', timeout: 20000 });
   await a.waitForTimeout(700); const puts = g.puts; await a.waitForTimeout(2500); assert.equal(g.puts, puts, 'kein Dauerschreiben ohne Änderung');
+});
+
+test('Zweites Gerät: Code kopieren, auf leerem Gerät einfügen, falscher Code wird erklärt', async () => {
+  const g = fakeGitHub(), clip = () => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.clip = t; }, readText: async () => window.clip || '' } }); };
+  const a = await device({ github: g, time: null, init: clip }), b = await device({ github: g, time: null, init: clip });
+  await habit(a, 'AAA'); await link(a); await a.getByText('Alles abgeglichen').waitFor();
+  await btn(a, 'Weiteres Gerät hinzufügen').click(); await btn(a, 'Code kopieren').click(); const code = await a.evaluate(() => window.clip);
+  await btn(b, 'Mit anderem Gerät verbinden').click();
+  await b.evaluate(() => { window.clip = 'MJ1.abc'; }); await btn(b, 'Code einfügen').click(); await b.getByText('Das ist der Code für Claude').waitFor();
+  await b.evaluate((c) => { window.clip = c; }, code); await btn(b, 'Code einfügen').click();
+  await b.locator('[data-act=habit]', { hasText: 'AAA' }).waitFor();
 });
 
 test('Öffentliches Repository wird abgelehnt', async () => {

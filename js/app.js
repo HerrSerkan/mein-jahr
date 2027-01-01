@@ -52,6 +52,10 @@
   };
   const habitRow = ({ h, on, week, counts }, date, right) => `<button type="button" class="row ${counts ? '' : 'dim'}" data-k="${h.id}" data-act="habit" data-id="${h.id}" data-date="${date}" aria-pressed="${on}">${TICK}<span class="tx"><b>${esc(h.name)}</b>${h.extra ? `<small>${esc(h.extra)}</small>` : ''}${h.freq === 'week' ? `<small>${week} von ${h.times} diese Woche${week >= h.times ? ' – geschafft' : ''}</small>` : `<small>${week}× diese Woche</small>`}</span>${right ? `<span class="val">${right}</span>` : ''}</button>`;
   const todoRow = (t) => { const g = t.goal && store.get(t.goal); return `<div class="row" data-k="${t.id}"><button type="button" class="tap ${t.done ? 'done' : ''}" data-act="todo" data-id="${t.id}" aria-pressed="${!!t.done}">${TICK}<span class="tx"><b>${esc(t.title)}</b>${g ? `<small>${esc(g.title)}</small>` : ''}</span></button>${iconBtn('info', 'editTodo', t.title + ' bearbeiten', `data-id="${t.id}"`)}</div>`; };
+  const todoCount = (ts) => { // wie viele Aufgaben des Tages erledigt sind
+    const n = ts.filter((t) => t.done).length;
+    return ts.length ? `<div class="count" data-k="count"><p class="left"><span>Aufgaben</span><b>${n === ts.length ? 'Alle ' + n + ' erledigt' : n + ' von ' + ts.length + ' erledigt'}</b></p><div class="segs" aria-hidden="true">${ts.map((_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div></div>` : '';
+  };
   const eventRow = (e) => `<button type="button" class="row" data-k="${e.id}" data-act="editEvent" data-id="${e.id}"><span class="time">${e.from ? esc(e.from) : 'Ganzer Tag'}</span><span class="tx"><b>${esc(e.title)}</b>${e.to || e.note || e.rep ? `<small>${esc([e.to && 'bis ' + e.to, { w: 'jede Woche', m: 'jeden Monat', y: 'jedes Jahr' }[e.rep], e.note].filter(Boolean).join(' · '))}</small>` : ''}</span></button>`;
 
   // ---------- Bereiche ----------
@@ -64,9 +68,9 @@
         <div class="segs" aria-hidden="true">${segs}</div>${left ? `<p class="left"><span>${left.text}</span><b>${left.pre ? 'Start in ' + (left.left === 1 ? '1 Tag' : left.left + ' Tagen') : left.left ? 'Noch ' + days(left.left) : 'Letzter Tag'}</b></p>` : ''}</header>
       ${sync?.state === 'error' ? `<button type="button" class="card entry" data-act="settings"><h3 class="danger">Abgleich gestoppt</h3><p>${esc(sync.msg)}</p></button>` : ''}
       ${group('Checkliste', d.rows.length ? `<div class="list">${d.rows.map((r) => habitRow(r, today, L.count(r.h.id, YEAR + '-01-01', YEAR + '-12-31') + '× ' + YEAR)).join('')}</div>`
-        : `<div class="card"><p class="sm">${loading ? 'Deine Einträge werden geladen …' : 'Noch keine Gewohnheiten. Leg deine erste an, dann kannst du sie hier jeden Tag abhaken.'}</p>${loading ? '' : '<button type="button" class="btn" data-act="newHabit">Gewohnheit anlegen</button>'}</div>`,
+        : `<div class="card"><p class="sm">${loading ? 'Deine Einträge werden geladen …' : 'Noch keine Gewohnheiten. Leg deine erste an, dann kannst du sie hier jeden Tag abhaken.'}</p>${loading ? '' : '<button type="button" class="btn" data-act="newHabit">Gewohnheit anlegen</button>'}${!sync && !IN_CLAUDE ? '<button type="button" class="btn grey" data-act="join">Mit anderem Gerät verbinden</button>' : ''}</div>`,
         L.current().length ? '<button type="button" class="link" data-act="habits">Bearbeiten</button>' : '', 'check')}
-      ${group('Heute geplant', list([...evs.map(eventRow), ...todos.map(todoRow)], 'Noch nichts geplant.'), '<button type="button" class="link" data-act="planToday">Planen</button>', 'plan')}`;
+      ${group('Heute geplant', todoCount(todos) + list([...evs.map(eventRow), ...todos.map(todoRow)], 'Noch nichts geplant.'), '<button type="button" class="link" data-act="planToday">Planen</button>', 'plan')}`;
     },
 
     woche() {
@@ -80,7 +84,7 @@
       const hs = ui.day <= today ? L.day(ui.day).rows : [];
       const plan = group('Tagesziele', `<div class="card"><label for="todo">Neues Tagesziel für ${name}</label><input id="todo" data-f="todo" data-enter="addTodo" enterkeyhint="done" autocomplete="off" value="${esc(ui.f.todo)}" placeholder="Was willst du schaffen?">
           <div class="inline"><select id="todoGoal" data-f="todoGoal" aria-label="Jahresziel zuordnen">${goalOpts(ui.f.todoGoal)}</select><button type="button" class="btn flat" data-act="addTodo">Hinzufügen</button></div></div>
-          ${list(L.todos(ui.day).map(todoRow), 'Für ' + name + ' ist noch nichts geplant.')}`, '', 'todos');
+          ${todoCount(L.todos(ui.day))}${list(L.todos(ui.day).map(todoRow), 'Für ' + name + ' ist noch nichts geplant.')}`, '', 'todos');
       const evs = group('Termine', list(L.events(ui.day).map(eventRow), 'Keine Termine.'), '<button type="button" class="link" data-act="newEvent">Termin anlegen</button>', 'events');
       return `${head(month ? 'KW ' + Dates.kw(ui.day) : Dates.dayMonth(w[0]) + ' – ' + Dates.dayMonth(w[6]), month ? 'Kalender' : 'Woche', ui.day === today ? '' : '<button type="button" class="link" data-act="goToday">Heute</button>')}
         ${seg('cal', [['w', 'Woche'], ['m', 'Monat']], ui.cal)}
@@ -205,7 +209,7 @@
     settings: {
       title: 'Einstellungen', body: () => {
         const [a, b] = syncText();
-        return `${group('Alle Geräte', `<div class="list"><div class="row"><span class="tx"><b>${esc(a)}</b><small>${esc(b)}</small></span></div>${sync ? '<button type="button" class="row link" data-act="syncNow">Jetzt abgleichen</button>' : ''}${IN_CLAUDE ? '' : sync ? '<button type="button" class="row link" data-act="copyCode">Code für weiteres Gerät kopieren</button><button type="button" class="row danger" data-act="unlink">Verbindung auf diesem Gerät trennen</button>' : '<button type="button" class="row link" data-act="link">Geräte verbinden</button>'}</div>`)}
+        return `${group('Alle Geräte', `<div class="list"><div class="row"><span class="tx"><b>${esc(a)}</b><small>${esc(b)}</small></span></div>${sync ? '<button type="button" class="row link" data-act="syncNow">Jetzt abgleichen</button>' : ''}${IN_CLAUDE ? '' : sync ? '<button type="button" class="row link" data-act="addDevice">Weiteres Gerät hinzufügen</button><button type="button" class="row danger" data-act="unlink">Verbindung auf diesem Gerät trennen</button>' : '<button type="button" class="row link" data-act="join">Mit Code verbinden</button><button type="button" class="row link" data-act="link">Erstes Gerät einrichten</button>'}</div>`)}
         ${IN_CLAUDE ? '' : group('Claude trägt ein', `<div class="list"><div class="row"><span class="tx"><b>${post.key ? 'Freigeschaltet' : 'Noch nicht freigeschaltet'}</b><small>${post.key ? 'Was du Claude im Chat sagst, erscheint hier von selbst. Claude kann deine Einträge nicht lesen.' : 'Claude kann dann im Chat für dich eintragen, aber nichts lesen.'}</small></span></div><button type="button" class="row link" data-act="postCode">${post.key ? 'Code noch einmal zeigen' : 'Claude freischalten'}</button>${post.key ? '<button type="button" class="row danger" data-act="postOff">Claude sperren</button>' : ''}</div>`)}
         ${group('Backup', `<div class="list">${IN_CLAUDE && !downloads ? '' : '<button type="button" class="row link" data-act="export">Alles als Datei sichern</button>'}<button type="button" class="row link" data-act="import">Backup einlesen</button></div>`)}
         ${IN_CLAUDE || matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '' : group('Als App auf iPhone und iPad', '<div class="card"><ol class="steps"><li>Diese Seite in Safari öffnen.</li><li>Auf Teilen tippen.</li><li>„Zum Home-Bildschirm“ wählen.</li></ol></div>')}
@@ -213,9 +217,16 @@
       }
     },
     link: {
-      title: 'Geräte verbinden', save: 'doLink', saveLabel: 'Verbinden', body: (v) => `${v.err ? `<div class="card"><p class="danger" role="alert">${esc(v.err)}</p></div>` : ''}
-        ${group('Erstes Gerät', `<div class="card"><p class="sm">Deine Einträge liegen in einem privaten Repository in deinem GitHub-Konto. Nur du kannst sie lesen.</p><ol class="steps"><li><a href="https://github.com/new" target="_blank" rel="noopener">Neues Repository anlegen</a>, unbedingt „Private“ wählen.</li><li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Zugangsschlüssel erstellen</a>: nur dieses Repository auswählen, bei „Contents“ „Read and write“ erlauben.</li><li>Beides hier eintragen.</li></ol>${vin(v, 'repo', 'Repository', 'autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="name/repository"')}${vin(v, 'token', 'Zugangsschlüssel', 'type="password" autocapitalize="none" autocorrect="off" spellcheck="false"')}</div>`)}
-        ${group('Weiteres Gerät', `<div class="card"><p class="sm">Auf dem ersten Gerät unter Einstellungen den Code kopieren und hier einfügen. Behandle ihn wie ein Passwort.</p>${vin(v, 'code', 'Code', 'type="password" autocapitalize="none" autocorrect="off" spellcheck="false"')}</div>`)}`
+      title: 'Erstes Gerät', save: 'doLink', saveLabel: 'Verbinden', body: (v) => `${v.err ? `<div class="card"><p class="danger" role="alert">${esc(v.err)}</p></div>` : ''}
+        <div class="card"><p class="sm">Deine Einträge liegen in einem privaten Repository in deinem GitHub-Konto. Nur du kannst sie lesen.</p><ol class="steps"><li><a href="https://github.com/new" target="_blank" rel="noopener">Neues Repository anlegen</a>, unbedingt „Private“ wählen.</li><li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Zugangsschlüssel erstellen</a>: nur dieses Repository auswählen, bei „Contents“ „Read and write“ erlauben.</li><li>Beides hier eintragen.</li></ol>${vin(v, 'repo', 'Repository', 'autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="name/repository"')}${vin(v, 'token', 'Zugangsschlüssel', 'type="password" autocapitalize="none" autocorrect="off" spellcheck="false"')}</div>`
+    },
+    join: {
+      title: 'Mit Code verbinden', save: 'doLink', saveLabel: 'Verbinden', body: (v) => `${v.err ? `<div class="card"><p class="danger" role="alert">${esc(v.err)}</p></div>` : ''}
+        <div class="card"><ol class="steps"><li>Öffne die App auf dem Gerät, das schon verbunden ist.</li><li>Tippe dort auf Einstellungen, dann auf „Weiteres Gerät hinzufügen“ und kopiere den Code.</li><li>Tippe hier auf „Code einfügen“.</li></ol>${vin(v, 'code', 'Code', 'type="password" autocapitalize="none" autocorrect="off" spellcheck="false"')}<button type="button" class="btn grey" data-act="pasteCode">Code einfügen</button></div>`
+    },
+    addDevice: {
+      title: 'Weiteres Gerät', body: () => `${group('1. Hier', '<div class="card"><p class="sm">Kopiere den Code. Er öffnet alle deine Einträge: Behandle ihn wie ein Passwort und schick ihn niemandem.</p><button type="button" class="btn" data-act="copyCode">Code kopieren</button></div>')}
+        ${group('2. Auf dem neuen Gerät', `<div class="card"><ol class="steps"><li>Öffne ${esc(location.host + location.pathname.replace(/index\.html$/, ''))} im Browser, auf iPhone und iPad in Safari.</li><li>iPhone und iPad: Teilen → „Zum Home-Bildschirm“. Öffne die App dann über das neue Icon.</li><li>Einstellungen → „Mit Code verbinden“ → „Code einfügen“.</li></ol><p class="sm">Zwischen Geräten mit derselben Apple-ID wandert der kopierte Code meist von selbst mit. Das funktioniert nur kurz nach dem Kopieren.</p></div>`)}`
     }
   };
   const syncText = () => {
@@ -318,7 +329,7 @@
     planToday() { ui.day = today; act.tab({ v: 'woche' }); },
     close() {
       const s = top();
-      if (s && s.kind !== 'ask' && sheets[s.kind].save && s.kind !== 'link' && JSON.stringify(s.v) !== s.v0) ask('Änderungen verwerfen?', '', { label: 'Verwerfen', danger: true, fn: close });
+      if (s && s.kind !== 'ask' && sheets[s.kind].save && s.kind !== 'link' && s.kind !== 'join' && JSON.stringify(s.v) !== s.v0) ask('Änderungen verwerfen?', '', { label: 'Verwerfen', danger: true, fn: close });
       else close();
     },
     backdrop(d, el, e) { if (e.target === el) act.close(); },
@@ -454,11 +465,20 @@
     postOff() { ask('Claude sperren?', 'Claude kann dann nichts mehr eintragen. Was schon da ist, bleibt.', { label: 'Sperren', danger: true, fn: () => store.remove(Post.KEY) }); },
     syncNow() { flushRef(); sync?.run(); },
     link: () => open('link', { repo: '', token: '', code: '', err: '' }),
+    join: () => open('join', { repo: '', token: '', code: '', err: '' }),
+    addDevice: () => open('addDevice'),
+    async pasteCode() {
+      const s = top();
+      try { s.v.code = (await navigator.clipboard.readText()).trim(); s.v.err = ''; } catch (e) { toast('Halte das Feld gedrückt und tippe auf „Einsetzen“.'); document.getElementById('v-code')?.focus(); return; }
+      if (s.v.code) act.doLink(); else toast('Es ist noch nichts kopiert.');
+    },
     async doLink() {
       const s = top(), v = s.v; if (s.busy) return;
       let cfg = { repo: v.repo.trim().replace(/^https:\/\/github\.com\//, '').replace(/(\.git)?\/?$/, ''), token: v.token.trim() };
       s.busy = true; v.err = ''; render();
       try {
+        if (s.kind === 'join' && !v.code.trim()) throw new Error('Füge zuerst den Code ein.');
+        if (v.code.trim().startsWith('MJ1.')) throw new Error('Das ist der Code für Claude. Du brauchst den Code aus „Weiteres Gerät hinzufügen“.');
         if (v.code.trim()) { try { const c = JSON.parse(atob(v.code.trim())); cfg = { repo: String(c.repo), token: String(c.token) }; } catch (e) { throw new Error('Der Code ist nicht vollständig. Kopiere ihn bitte noch einmal.'); } }
         await GitHubSync.check(cfg);
         if (!keep.set('github', cfg)) throw new Error('Dieser Browser kann die Verbindung nicht speichern.');
@@ -539,7 +559,7 @@
     await store.load();
     const hot = self.claude?.hot;
     try { // Claude lädt offene Seiten bei einer neuen Version neu: offenes Blatt behalten
-      hot?.snapshot?.(() => ({ tab: ui.tab, day: ui.day, sheets: ui.sheets.filter((s) => s.kind !== 'ask' && s.kind !== 'link') }));
+      hot?.snapshot?.(() => ({ tab: ui.tab, day: ui.day, sheets: ui.sheets.filter((s) => s.kind !== 'ask' && s.kind !== 'link' && s.kind !== 'join') }));
       const back = (d) => { if (d?.tab) { ui.tab = d.tab; ui.day = d.day; ui.sheets = d.sheets || []; sheetNo = Math.max(0, ...ui.sheets.map((s) => s.n)); render(); } };
       if (hot?.ready) hot.ready(back); else back(hot?.data);
     } catch (e) {}
