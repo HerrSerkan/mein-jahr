@@ -193,9 +193,11 @@
     goal: {
       title: (v) => v.id ? 'Ziel' : 'Neues Ziel', save: 'saveGoal', body: (v) => `<div class="card">${vin(v, 'title', 'Ziel', 'placeholder="Neues Ziel"')}${vin(v, 'due', 'Bis wann? (leer = ohne Countdown)', 'type="date"')}${varea(v, 'note', 'Notiz (freiwillig)')}</div><div class="card"><p class="sm">Kategorie</p>${catChips(L.cats(), v.cat, 'vCat')}</div>
         <div class="list"><button type="button" class="row" data-act="vTop" aria-pressed="${!!v.top}">${TICK}<span class="tx"><b>Gehört zu meinen Top 3</b></span></button><button type="button" class="row" data-act="vDone" aria-pressed="${!!v.done}">${TICK}<span class="tx"><b>Ziel erreicht</b></span></button></div>
+        <div class="field"><button type="button" class="btn grey" data-act="ideas">Vorschläge holen</button><p class="small">Kopiert dieses Ziel mit Notiz und Tageszielen und den Stand deiner Gewohnheiten als Frage für Claude.</p></div>
         ${v.id ? group('Tagesziele dazu', list(store.all('d').filter((t) => t.goal === v.id).sort((a, b) => b.date.localeCompare(a.date)).map((t) => `<div class="row ${t.done ? 'done' : ''}" data-k="${t.id}"><span class="tx"><b>${esc(t.title)}</b></span><span class="val">${Dates.short(t.date)}</span></div>`), 'Noch keine. Im Bereich Woche kannst du Tagesziele diesem Ziel zuordnen.')) + del('delGoal', 'Ziel löschen') : ''}`
     },
     pickTop: { title: 'Top 3 wählen', body: (v) => `${list(L.goals().filter((g) => !g.top && !g.done).map((g) => `<button type="button" class="row" data-k="${g.id}" data-act="setTop" data-id="${g.id}" data-n="${v.n}"><span class="tx"><b>${esc(g.title)}</b></span></button>`), 'Leg zuerst ein Ziel an, dann kannst du es hier auswählen.')}<button type="button" class="btn" data-act="newGoal" data-top="${v.n}">Neues Ziel</button>` },
+    frage: { title: 'Frage für Claude', body: (v) => `<div class="card">${varea(v, 'text', 'Text markieren, kopieren und bei Claude einfügen')}</div>` },
     cats: { title: 'Kategorien', body: () => `${list(L.cats().map((c) => `<button type="button" class="row" data-k="${c.id}" data-act="editCat" data-id="${c.id}"><span class="tx"><b>${esc(c.name)}</b></span><span class="val">${icon('right', 21)}</span></button>`), 'Noch keine Kategorien.')}<button type="button" class="btn" data-act="newCat">Neue Kategorie</button>` },
     cat: { title: (v) => v.id ? 'Kategorie' : 'Neue Kategorie', save: 'saveCat', body: (v) => `<div class="card">${vin(v, 'name', 'Name', 'data-enter="saveCat" enterkeyhint="done" placeholder="Name der Kategorie"')}</div>${v.id ? del('delCat', 'Kategorie löschen') : ''}` },
     entry: { title: 'Eintrag', save: 'saveEntry', body: (v) => `<div class="card">${vin(v, 'title', 'Überschrift')}${varea(v, 'text', 'Text')}${vin(v, 'date', 'Datum', 'type="date"')}</div>${del('delEntry', 'Eintrag löschen')}` },
@@ -279,6 +281,23 @@
   const need = (v, k, msg) => { if (String(v[k] || '').trim()) return true; toast(msg); document.getElementById('v-' + k)?.focus(); return false; };
   const nextSort = (kind) => Math.max(0, ...store.all(kind).map((r) => r.sort || 0)) + 1;
   const askDelete = (title, text, fn) => ask(title, text, { label: 'Löschen', danger: true, fn: () => { ui.sheets.pop(); fn(); render(); } });
+
+  // Frage für Claude: nur das Ziel, seine Tagesziele und die Gewohnheiten. Journal und Termine bleiben draußen.
+  function ideaText(v) {
+    const mine = v.id ? store.all('d').filter((t) => t.goal === v.id).sort((a, b) => b.date.localeCompare(a.date)) : [], name = (t) => t.map((x) => x.title).slice(0, 10).join(', ');
+    const open = mine.filter((t) => !t.done), done = mine.filter((t) => t.done), cat = L.cats().find((c) => c.id === v.cat), left = L.yearLeft(today, YEAR);
+    const habits = L.current().map((h) => `- ${h.name}${h.extra ? ` (${h.extra})` : ''}: ${h.freq === 'week' ? h.times + '-mal pro Woche' : 'täglich'}, diese Woche ${L.weekCount(h.id, today)}×, insgesamt ${L.checks.get(h.id)?.size || 0}×`);
+    return [
+      `Hilf mir bei meinem Ziel für ${YEAR}: ${v.title.trim()}`,
+      cat && 'Kategorie: ' + cat.name,
+      v.done ? 'Stand: schon erreicht' : dueText(v) ? 'Zeit: ' + dueText(v) : left && !left.pre && `Zeit: noch ${days(left.left)} in ${YEAR}`,
+      v.note.trim() && 'Notiz: ' + v.note.trim(),
+      done.length && `Erledigte Tagesziele (${done.length}): ${name(done)}`,
+      open.length && `Offene Tagesziele (${open.length}): ${name(open)}`,
+      habits.length && 'Meine Gewohnheiten:\n' + habits.join('\n'),
+      '\nMach mir konkrete Vorschläge: 3 passende Gewohnheiten (täglich oder wie oft pro Woche) und 3 Tagesziele für diese Woche. Sag mir auch ehrlich, ob das Ziel in der Zeit realistisch ist. Wenn dir etwas Wichtiges fehlt, frag zuerst nach.'
+    ].filter(Boolean).join('\n');
+  }
 
   // ---------- Reflexion speichern ----------
   let refTimer;
@@ -366,6 +385,12 @@
       store.put({ id: v.id || store.newId('g'), ...pick(v, ['title', 'due', 'note', 'cat', 'top', 'done']), ...(v.id ? {} : { sort: nextSort('g') }) }); close();
     },
     delGoal() { const id = top().v.id; askDelete('Ziel löschen?', 'Zugeordnete Tagesziele bleiben erhalten.', () => store.remove(id)); },
+    async ideas() {
+      const v = top().v; if (!need(v, 'title', 'Gib deinem Ziel zuerst einen Namen.')) return;
+      const text = ideaText(v);
+      try { await navigator.clipboard.writeText(text); } catch (e) { open('frage', { text }); return; }
+      ask('Frage kopiert', 'Füge sie bei Claude in ein neues Gespräch ein. Was dir gefällt, trägst du hier ein.', { label: 'Claude öffnen', fn: () => window.open('https://claude.ai/new', '_blank', 'noopener') });
+    },
     pickTop: (d) => open('pickTop', { n: +d.n }),
     setTop(d) { store.put({ id: d.id, top: +d.n }); close(); },
     cats: () => open('cats'),

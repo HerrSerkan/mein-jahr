@@ -151,6 +151,18 @@ test('Countdown fürs Jahr und für Ziele, Zähler pro Woche und insgesamt', asy
   await p.clock.setSystemTime(new Date('2027-12-31T10:00:00+01:00')); await p.clock.runFor(21000); assert.match(await p.locator('.left').innerText(), /Tag 365 von 365\s*Letzter Tag/);
 });
 
+test('Vorschläge holen: kopiert Ziel und Stand, aber kein Journal; ohne Zwischenablage erscheint der Text', async () => {
+  const p = await device({ init: () => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { if (window.noClip) throw 0; window.clip = t; } } }); window.open = (u) => { window.opened = u; }; } });
+  await habit(p, 'AAA'); await p.locator('[data-act=habit]').click();
+  await tab(p, 'Journal'); await p.getByPlaceholder('Überschrift').fill('GEHEIM'); await btn(p, 'Speichern').click();
+  await tab(p, 'Ziele'); await btn(p, 'Ziel in Finanzen anlegen').click(); await btn(p, 'Vorschläge holen').click(); assert.equal(await p.evaluate(() => window.clip), undefined);
+  await p.locator('#v-title').fill('ZZZ'); await p.locator('#v-due').fill('2027-01-11'); await btn(p, 'Vorschläge holen').click(); await btn(p, 'Claude öffnen').click();
+  const t = await p.evaluate(() => window.clip); assert.match(t, /ZZZ\nKategorie: Finanzen\nZeit: Noch 10 Tage[\s\S]*AAA: täglich, diese Woche 1×, insgesamt 1×/); assert.ok(!/GEHEIM|null|undefined/.test(t));
+  assert.equal(await p.evaluate(() => window.opened), 'https://claude.ai/new');
+  await p.evaluate(() => { window.noClip = true; }); await btn(p, 'Vorschläge holen').click(); assert.match(await p.locator('#v-text').inputValue(), /ZZZ/); await btn(p, 'Fertig').click();
+  await btn(p, 'Sichern').click(); await p.locator('[data-act=editGoal]', { hasText: 'ZZZ' }).waitFor();
+});
+
 test('Top 3 ist auf drei begrenzt, Kategorien umbenennen, anlegen, löschen', async () => {
   const p = await device(); await tab(p, 'Ziele');
   for (const n of ['1a', '2b', '3c', '4d']) { await p.getByLabel('Ziel hinzufügen').fill(n); if (n === '1a') await btn(p, 'Karriere').click(); await btn(p, 'Ziel speichern').click(); }
