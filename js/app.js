@@ -50,7 +50,7 @@
     const n = Dates.diff(today, g.due);
     return (n > 0 ? 'Noch ' + days(n) : n === 0 ? 'Heute ist der letzte Tag' : 'Seit ' + n * -1 + (n === -1 ? ' Tag' : ' Tagen') + ' fällig') + ' · bis ' + Dates.short(g.due);
   };
-  const habitRow = ({ h, on, week, counts }, date, right) => `<button type="button" class="row ${counts ? '' : 'dim'}" data-k="${h.id}" data-act="habit" data-id="${h.id}" data-date="${date}" aria-pressed="${on}">${TICK}<span class="tx"><b>${esc(h.name)}</b>${h.extra ? `<small>${esc(h.extra)}</small>` : ''}${h.freq === 'week' ? `<small>${week} von ${h.times} diese Woche${week >= h.times ? ' – geschafft' : ''}</small>` : `<small>${week}× diese Woche</small>`}</span>${right ? `<span class="val">${right}</span>` : ''}</button>`;
+  const habitRow = ({ h, on, week, counts }, date, right) => `<button type="button" class="row ${counts ? '' : 'dim'}" data-k="${h.id}" data-act="habit" data-id="${h.id}" data-date="${date}" aria-pressed="${on}">${TICK}<span class="tx"><b>${esc(h.name)}</b>${h.extra ? `<small>${esc(h.extra)}</small>` : ''}${h.freq === 'week' ? `<small>${week} von ${h.times} diese Woche${week >= h.times ? ' – geschafft' : ''}</small>` : `<small>${h.freq === 'days' ? `${week} von ${h.days.length}` : week + '×'} diese Woche</small>`}</span>${right ? `<span class="val">${right}</span>` : ''}</button>`;
   const todoRow = (t) => { const g = t.goal && store.get(t.goal); return `<div class="row" data-k="${t.id}"><button type="button" class="tap ${t.done ? 'done' : ''}" data-act="todo" data-id="${t.id}" aria-pressed="${!!t.done}">${TICK}<span class="tx"><b>${esc(t.title)}</b>${g ? `<small>${esc(g.title)}</small>` : ''}</span></button>${iconBtn('info', 'editTodo', t.title + ' bearbeiten', `data-id="${t.id}"`)}</div>`; };
   const todoCount = (ts) => { // wie viele Aufgaben des Tages erledigt sind
     const n = ts.filter((t) => t.done).length;
@@ -184,10 +184,10 @@
   const varea = (v, k, label, ph = '') => vfield('v-' + k, label, `<textarea id="v-${k}" data-v="${k}" placeholder="${esc(ph)}">${esc(v[k])}</textarea>`);
   const del = (act, label) => `<button type="button" class="btn danger" data-act="${act}">${label}</button>`;
   const sheets = {
-    habits: { title: 'Gewohnheiten', body: () => `<div class="list" data-sort="h">${L.current().map((h) => `<div class="row" data-k="${h.id}" data-id="${h.id}"><button type="button" class="tap" data-act="editHabit" data-id="${h.id}"><span class="tx"><b>${esc(h.name)}</b><small>${h.freq === 'week' ? h.times + '-mal pro Woche' : 'Täglich'}</small></span></button><button type="button" class="icon drag" aria-label="${esc(h.name)} verschieben, mit Pfeiltasten hoch oder runter">${icon('grip')}</button></div>`).join('') || empty('Noch keine Gewohnheiten.')}</div><button type="button" class="btn" data-act="newHabit">Neue Gewohnheit</button>` },
+    habits: { title: 'Gewohnheiten', body: () => `<div class="list" data-sort="h">${L.current().map((h) => `<div class="row" data-k="${h.id}" data-id="${h.id}"><button type="button" class="tap" data-act="editHabit" data-id="${h.id}"><span class="tx"><b>${esc(h.name)}</b><small>${L.rhythm(h)}</small></span></button><button type="button" class="icon drag" aria-label="${esc(h.name)} verschieben, mit Pfeiltasten hoch oder runter">${icon('grip')}</button></div>`).join('') || empty('Noch keine Gewohnheiten.')}</div><button type="button" class="btn" data-act="newHabit">Neue Gewohnheit</button>` },
     habit: {
       title: (v) => v.id ? 'Gewohnheit' : 'Neue Gewohnheit', save: 'saveHabit', body: (v) => `<div class="card">${vin(v, 'name', 'Name', 'placeholder="Name der Gewohnheit"')}${vin(v, 'extra', 'Zusatz (freiwillig)', 'placeholder="z. B. Uhrzeit, Menge oder Notiz"')}</div>
-        <div class="card"><p class="sm">Wie oft?</p>${seg('freq', [['day', 'Täglich'], ['week', 'x-mal pro Woche']], v.freq)}${v.freq === 'week' ? `<div class="between"><span class="step"><span>Pro Woche</span></span><span class="step"><button type="button" data-act="times" data-n="-1" aria-label="Weniger">${icon('minus', 21)}</button><b>${v.times}</b><button type="button" data-act="times" data-n="1" aria-label="Mehr">${icon('plus', 21)}</button></span></div>` : ''}</div>
+        <div class="card"><p class="sm">Wie oft?</p>${seg('freq', [['day', 'Täglich'], ['days', 'Feste Tage'], ['week', 'Pro Woche']], v.freq, 'four')}${v.freq === 'days' ? `<div class="wdays">${Dates.DAYS2.map((n, i) => `<button type="button" class="chip" data-act="wday" data-v="${i}" aria-label="${Dates.DAYS[i]}" aria-pressed="${v.days.includes(i)}">${n}</button>`).join('')}</div>` : ''}${v.freq === 'week' ? `<div class="between"><span class="step"><span>Pro Woche</span></span><span class="step"><button type="button" data-act="times" data-n="-1" aria-label="Weniger">${icon('minus', 21)}</button><b>${v.times}</b><button type="button" data-act="times" data-n="1" aria-label="Mehr">${icon('plus', 21)}</button></span></div>` : ''}</div>
         <div class="card">${vin(v, 'start', 'Zählt ab', 'type="date"')}</div>${v.id ? del('delHabit', 'Gewohnheit löschen') : ''}`
     },
     event: {
@@ -302,7 +302,7 @@
   function ideaText(v) {
     const mine = v.id ? store.all('d').filter((t) => t.goal === v.id).sort((a, b) => b.date.localeCompare(a.date)) : [], name = (t) => t.map((x) => x.title).slice(0, 10).join(', ');
     const open = mine.filter((t) => !t.done), done = mine.filter((t) => t.done), cat = L.cats().find((c) => c.id === v.cat), left = L.yearLeft(today, YEAR);
-    const habits = L.current().map((h) => `- ${h.name}${h.extra ? ` (${h.extra})` : ''}: ${h.freq === 'week' ? h.times + '-mal pro Woche' : 'täglich'}, diese Woche ${L.weekCount(h.id, today)}×, insgesamt ${L.checks.get(h.id)?.size || 0}×`);
+    const habits = L.current().map((h) => `- ${h.name}${h.extra ? ` (${h.extra})` : ''}: ${h.freq === 'day' ? 'täglich' : L.rhythm(h)}, diese Woche ${L.weekCount(h.id, today)}×, insgesamt ${L.checks.get(h.id)?.size || 0}×`);
     return [
       `Hilf mir bei meinem Ziel für ${YEAR}: ${v.title.trim()}`,
       cat && 'Kategorie: ' + cat.name,
@@ -339,13 +339,15 @@
     answer(d) { const b = top().buttons[d.n]; ui.sheets.pop(); b.fn(); render(); },
 
     habits: () => open('habits'),
-    newHabit: () => open('habit', { name: '', extra: '', freq: 'day', times: 3, start: today }),
-    editHabit: (d) => { const h = store.get(d.id); open('habit', { id: h.id, name: h.name, extra: h.extra || '', freq: h.freq, times: h.times || 3, start: h.start }); },
+    newHabit: () => open('habit', { name: '', extra: '', freq: 'day', times: 3, days: [], start: today }),
+    editHabit: (d) => { const h = store.get(d.id); open('habit', { id: h.id, name: h.name, extra: h.extra || '', freq: h.freq, times: h.times || 3, days: [...(h.days || [])], start: h.start }); },
     freq(d) { top().v.freq = d.v; render(); },
+    wday(d) { const v = top().v, i = +d.v; v.days = v.days.includes(i) ? v.days.filter((x) => x !== i) : [...v.days, i].sort(); render(); },
     times(d) { const v = top().v; v.times = Math.min(7, Math.max(1, v.times + +d.n)); render(); },
     saveHabit() {
       const v = top().v; if (!need(v, 'name', 'Gib der Gewohnheit einen Namen.')) return;
-      const r = { ...pick(v, ['name', 'extra', 'freq', 'times']), start: v.start || today };
+      if (v.freq === 'days' && !v.days.length) { toast('Wähle mindestens einen Tag.'); return; }
+      const r = { ...pick(v, ['name', 'extra', 'freq', 'times', 'days']), start: v.start || today };
       store.put(v.id ? { id: v.id, ...r } : { id: store.newId('h'), ...r, sort: nextSort('h'), end: null }); close();
     },
     delHabit() {

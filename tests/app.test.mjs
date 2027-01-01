@@ -37,7 +37,7 @@ async function habit(p, name, week) {
   await first.or(btn(p, 'Bearbeiten')).waitFor(); // erst nach dem Laden
   if (await first.count()) await first.click(); else { await btn(p, 'Bearbeiten').click(); await btn(p, 'Neue Gewohnheit').click(); }
   await p.getByLabel('Name').fill(name);
-  if (week) { await btn(p, 'x-mal pro Woche').click(); for (let i = 3; i > week; i--) await btn(p, 'Weniger').click(); }
+  if (week) { await btn(p, 'Pro Woche').click(); for (let i = 3; i > week; i--) await btn(p, 'Weniger').click(); }
   await btn(p, 'Sichern').click();
   if (await btn(p, 'Fertig').count()) await btn(p, 'Fertig').click();
 }
@@ -106,6 +106,17 @@ test('Gewohnheiten: abhaken, rückgängig, Serie, x-mal pro Woche, bleibt nach N
   await btn(p, 'Bearbeiten').click(); await p.locator('[data-act=editHabit]').first().click(); await btn(p, 'Gewohnheit löschen').click(); await btn(p, 'Löschen').click(); await btn(p, 'Fertig').click();
   assert.equal(await c.count(), 2);
   await tab(p, 'Übersicht'); assert.match(await p.locator('#main').innerText(), /AAA/);
+});
+
+test('Gewohnheit an festen Tagen: nur dann sichtbar, Serie bleibt unberührt, Übersicht zählt nur diese Tage', async () => {
+  const p = await device({ time: '2027-01-07T10:00:00' }); // Donnerstag
+  await habit(p, 'AAA'); await btn(p, 'Bearbeiten').click(); await btn(p, 'Neue Gewohnheit').click(); await p.getByLabel('Name').fill('BBB'); await btn(p, 'Feste Tage').click(); await btn(p, 'Sichern').click();
+  await p.getByText('Wähle mindestens einen Tag.').waitFor();
+  for (const d of ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag']) await btn(p, d).click(); await btn(p, 'Sichern').click(); await p.getByText('Mo, Di, Mi, Do, So').waitFor(); await btn(p, 'Fertig').click();
+  await shows(p, '0/2'); await p.locator('[data-act=habit]', { hasText: 'AAA' }).click(); await shows(p, '1/2'); assert.equal(await streak(p), '1');
+  await p.clock.setSystemTime(new Date('2027-01-08T10:00:00+01:00')); await p.clock.runFor(21000); await shows(p, '0/1');
+  await p.clock.setSystemTime(new Date('2027-01-10T10:00:00+01:00')); await p.clock.runFor(21000); await shows(p, '0/2');
+  await tab(p, 'Übersicht'); assert.match(await p.locator('#main').innerText(), /BBB\s*0 von 5/);
 });
 
 test('Gewohnheiten sortieren durch Ziehen', async () => {

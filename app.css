@@ -106,6 +106,8 @@ input::-webkit-date-and-time-value { text-align: left; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { min-height: 44px; padding: 0 13px; border-radius: 12px; display: flex; align-items: center; font-size: 15px; background: var(--fill); transition: background .2s; }
 .chip[aria-pressed=true] { background: var(--acc); color: var(--on); font-weight: 600; }
+.wdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.wdays .chip { padding: 0; justify-content: center; }
 .step { display: flex; align-items: center; gap: 8px; }
 .step button { width: 44px; height: 44px; border-radius: 12px; background: var(--fill); display: flex; align-items: center; justify-content: center; color: var(--acc); }
 .step b { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }

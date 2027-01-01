@@ -1,6 +1,6 @@
 // Macht die App offline nutzbar. VERSION setzt "node tests/version.mjs" aus dem Inhalt der Dateien.
 // Einträge liegen nicht hier, sondern in der Datenbank des Browsers: ein Update berührt sie nicht.
-const VERSION = '5b3fd4ee2a';
+const VERSION = 'beabbd7f47';
 const FILES = ['./', 'app.css', 'js/dates.js', 'js/store.js', 'js/logic.js', 'js/sync.js', 'js/post.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 const CACHE = 'mein-jahr-' + VERSION;
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));

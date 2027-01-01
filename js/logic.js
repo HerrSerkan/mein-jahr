@@ -32,6 +32,10 @@ class Logic {
   current() { const t = Dates.today(); return this.habits().filter((h) => !h.end || h.end > t); }
   habitsOn(date) { return this.habits().filter((h) => h.start <= date && (!h.end || date < h.end)); }
 
+  // Rhythmus: 'day' täglich, 'days' an festen Wochentagen (days: 0 = Mo … 6 = So), 'week' x-mal pro Woche
+  due(h, date) { return h.freq !== 'days' || (h.days || []).includes(Dates.dow(date)); }
+  rhythm(h) { return h.freq === 'week' ? h.times + '-mal pro Woche' : h.freq === 'days' ? (h.days || []).map((d) => Dates.DAYS2[d]).join(', ') : 'Täglich'; }
+
   isOn(h, date) { return !!this.checks.get(h)?.has(date); }
   toggle(h, date) { const id = 'c_' + date + '_' + h; this.s.put({ id, h, date, on: !this.isOn(h, date) }); }
   count(h, from, to) { let n = 0; for (const d of this.checks.get(h) || []) if (d >= from && d <= to) n++; return n; }
@@ -39,7 +43,7 @@ class Logic {
 
   // Tagesstand. Eine x-mal-pro-Woche-Gewohnheit zählt mit, solange ihr Wochenziel noch offen ist.
   day(date) {
-    const rows = this.habitsOn(date).map((h) => {
+    const rows = this.habitsOn(date).filter((h) => this.due(h, date) || this.isOn(h.id, date)).map((h) => {
       const on = this.isOn(h.id, date), week = this.weekCount(h.id, date);
       return { h, on, week, counts: on || h.freq !== 'week' || week < h.times };
     });
@@ -50,7 +54,7 @@ class Logic {
   // Ein Tag zählt für die Serie, wenn alle täglichen Gewohnheiten erledigt sind
   // (gibt es keine täglichen: wenn mindestens eine abgehakt ist).
   complete(date) {
-    const hs = this.habitsOn(date), daily = hs.filter((h) => h.freq !== 'week');
+    const hs = this.habitsOn(date), daily = hs.filter((h) => h.freq !== 'week' && h.freq !== 'days');
     return daily.length ? daily.every((h) => this.isOn(h.id, date)) : hs.some((h) => this.isOn(h.id, date));
   }
   streak(today) {
@@ -97,10 +101,10 @@ class Logic {
     return { from: y + '-01-01', to: y + '-12-31', parts: Dates.MONTHS.map((n, i) => { const m = y + '-' + String(i + 1).padStart(2, '0'); return { l: n[0], from: m + '-01', to: Dates.inMonth(m, 31) }; }) };
   }
   stats(range, anchor, today) {
-    const p = this.period(range, anchor), hs = this.habits(), days = Dates.range(p.from, p.to).length;
+    const p = this.period(range, anchor), hs = this.habits(), all = Dates.range(p.from, p.to), days = all.length;
     const sum = (a, b) => hs.reduce((n, h) => n + this.count(h.id, a, b), 0);
     const rows = hs.map((h) => {
-      const n = this.count(h.id, p.from, p.to), goal = h.freq === 'week' ? Math.max(1, Math.round(h.times * days / 7)) : days;
+      const n = this.count(h.id, p.from, p.to), goal = h.freq === 'week' ? Math.max(1, Math.round(h.times * days / 7)) : Math.max(1, all.filter((d) => this.due(h, d)).length);
       return { h, n, goal, all: this.checks.get(h.id)?.size || 0, pct: Math.min(100, Math.round(n / goal * 100)) };
     }).filter((r) => r.n || ((!r.h.end || r.h.end > p.from) && r.h.start <= p.to));
     const to = p.to > today ? today : p.to;
