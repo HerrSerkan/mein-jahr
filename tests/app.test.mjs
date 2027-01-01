@@ -245,6 +245,13 @@ test('Zweites Gerät: Code kopieren, auf leerem Gerät einfügen, falscher Code 
   await b.locator('[data-act=habit]', { hasText: 'AAA' }).waitFor();
 });
 
+test('Lange Texte sind auch ohne field-sizing ganz sichtbar', async () => {
+  const p = await device({ init: () => { const f = CSS.supports.bind(CSS); CSS.supports = (...a) => a[0] !== 'field-sizing' && f(...a); document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = 'textarea{field-sizing:fixed!important}'; document.head.append(s); }); } });
+  await tab(p, 'Journal'); await btn(p, 'Reflexion').click(); const t = p.locator('#main textarea').first();
+  await t.fill('Zeile\n'.repeat(12)); const fits = () => t.evaluate((e) => e.clientHeight >= e.scrollHeight && e.clientHeight > 200);
+  assert.ok(await fits()); await p.clock.runFor(1500); await btn(p, 'Jahr').click(); await btn(p, 'Monat').click(); assert.ok(await fits());
+});
+
 test('Öffentliches Repository wird abgelehnt', async () => {
   const g = fakeGitHub({ priv: false }), a = await device({ github: g, time: null }); await link(a);
   await a.getByText('Dieses Repository ist öffentlich').waitFor(); assert.equal(g.puts, 0);

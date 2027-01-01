@@ -279,7 +279,10 @@
     into(box, ui.sheets.map(sheetHtml).join(''));
     $('#app').inert = ui.sheets.length > 0;
     [...box.children].forEach((w, i, all) => { w.inert = i < all.length - 1; });
+    grow(document.querySelectorAll('textarea'));
   }
+  // Textfelder wachsen mit; neuere Browser können das selbst (field-sizing)
+  const grow = (els) => { if (!CSS.supports('field-sizing', 'content')) for (const t of els) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; } };
   let queued = false;
   const later = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; render(); }); } };
 
@@ -498,6 +501,7 @@
   });
   document.addEventListener('input', (e) => {
     const el = e.target, d = el.dataset;
+    if (el.nodeName === 'TEXTAREA') grow([el]);
     if (d.f) { ui.f[d.f] = el.value; saveDraft(); }
     else if (d.v && top()?.v) { top().v[d.v] = el.value; if (el.nodeName === 'SELECT') render(); }
     else if (d.r) { ui.r[d.r] = el.value; keep.set('r', ui.r); clearTimeout(refTimer); refTimer = setTimeout(flushRef, 700); }
