@@ -270,7 +270,7 @@ test('Zweites Gerät: Code kopieren, auf leerem Gerät einfügen, falscher Code 
   const g = fakeGitHub(), clip = () => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.clip = t; }, readText: async () => window.clip || '' } }); };
   const a = await device({ github: g, time: null, init: clip }), b = await device({ github: g, time: null, init: clip });
   await habit(a, 'AAA'); await link(a); await a.getByText('Alles abgeglichen').waitFor();
-  await btn(a, 'Widget für den Home-Bildschirm').click(); await btn(a, 'Skript kopieren').click(); assert.match(await a.evaluate(() => window.clip), /^\/\/ Widget „Mein Jahr“/); await btn(a, 'Fertig').click();
+  await btn(a, 'Widget für den Home-Bildschirm').click(); await btn(a, 'Skript kopieren').click(); assert.match(await a.evaluate(() => window.clip), /^\/\/ Widget „Mein Jahr“/); await btn(a, 'Fertig').last().click();
   await btn(a, 'Weiteres Gerät hinzufügen').click(); await btn(a, 'Code kopieren').click(); const code = await a.evaluate(() => window.clip);
   await btn(b, 'Mit anderem Gerät verbinden').click();
   await b.evaluate(() => { window.clip = 'MJ1.abc'; }); await btn(b, 'Code einfügen').click(); await b.getByText('Das ist der Code für Claude').waitFor();
