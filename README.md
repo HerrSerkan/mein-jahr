@@ -21,6 +21,10 @@ In der App: Einstellungen → „Erstes Gerät einrichten“, danach „Weiteres
 
 Danach `post.json` committen und pushen. Die App sieht beim Öffnen und alle 30 Sekunden nach.
 
+## Widget
+
+`widget/mein-jahr-widget.js` läuft in der App Scriptable. Einrichtung: Einstellungen → „Widget für den Home-Bildschirm“.
+
 ## Ändern
 
     node tests/version.mjs        # nach jeder Änderung, sonst sehen Geräte die alte Version

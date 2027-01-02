@@ -3,6 +3,7 @@
 // Gelöschtes bleibt als leere Markierung {id, u, del} stehen, damit es auf allen Geräten verschwindet.
 //
 // Art steht am Anfang der id: h Gewohnheit, c Häkchen, e Termin, d Tagesziel, g Jahresziel,
+// f Schulfach, l Unterrichtsstunde, x Ferien, p Häkchen der Vorbereitung,
 // k Kategorie, j Journaleintrag, r Reflexion, s Schlüssel des Briefkastens (nie im Backup).
 class Store {
   constructor(name = 'mein-jahr') {
@@ -43,7 +44,7 @@ class Store {
   }
 
   static valid(r) {
-    return !!r && typeof r === 'object' && typeof r.id === 'string' && /^[hcedgkjrs]_[\w.-]{4,80}$/.test(r.id) && Number.isFinite(r.u);
+    return !!r && typeof r === 'object' && typeof r.id === 'string' && /^[hcedgkjrsflxp]_[\w.-]{4,80}$/.test(r.id) && Number.isFinite(r.u);
   }
 
   get(id) { const r = this.recs.get(id); return r && !r.del ? r : null; }

@@ -119,6 +119,27 @@ test('Gewohnheit an festen Tagen: nur dann sichtbar, Serie bleibt unberührt, Ü
   await tab(p, 'Übersicht'); assert.match(await p.locator('#main').innerText(), /BBB\s*0 von 5/);
 });
 
+test('Stundenplan: Vorbereitung am Tag davor, Sport nicht, Ferien frei, Haken einzeln und zusammen', async () => {
+  const p = await device({ time: '2027-01-10T10:00:00' }); // Sonntag
+  await tab(p, 'Woche'); await btn(p, 'Stundenplan').click();
+  const lesson = async (day, n, name, noPrep) => {
+    await btn(p, `${day}, ${n}. Stunde: Fach eintragen`).click(); const chip = p.locator('#sheets .sheet').getByRole('button', { name, exact: true });
+    if (!(await chip.count())) { await btn(p, '+ Fach').click(); await p.locator('#v-name').fill(name); if (noPrep) await p.getByRole('button', { name: 'Muss ich vorbereiten' }).click(); await btn(p, 'Sichern').last().click(); } else await chip.click();
+    await btn(p, 'Sichern').click(); await p.locator('#sheets .sheet').waitFor({ state: 'detached' });
+  };
+  await lesson('Montag', 1, 'MMM'); await lesson('Montag', 2, 'SSS', true); await lesson('Montag', 3, 'MMM'); await lesson('Montag', 4, 'KKK'); await lesson('Dienstag', 1, 'SSS');
+  assert.equal(await p.locator('.les').count(), 5);
+  await btn(p, 'Montag, 2. Stunde: SSS').click(); await btn(p, 'Beginnt in Stunde: weniger').click(); await btn(p, 'Sichern').click(); await p.getByText('Dort steht schon MMM.').waitFor(); await btn(p, 'Abbrechen').click(); await btn(p, 'Verwerfen').click();
+  await tab(p, 'Heute'); await p.getByText('Vorbereitung für Montag').waitFor();
+  assert.deepEqual(await p.locator('.prep .sub b').allInnerTexts(), ['MMM', 'KKK']); await p.getByText('0 von 1 erledigt').waitFor();
+  await p.locator('.prep .sub').first().click(); await p.getByText('1 von 2 Fächern').waitFor(); await p.getByText('0 von 1 erledigt').waitFor();
+  await p.locator('[data-act=prepAll]').click(); await p.getByText('Alle 1 erledigt').waitFor(); await p.locator('[data-act=prepAll]').click(); await p.getByText('0 von 2 Fächern').waitFor();
+  await p.clock.setSystemTime(new Date('2027-01-11T10:00:00+01:00')); await p.clock.runFor(21000); assert.match(await p.locator('h1').innerText(), /11/); assert.equal(await p.locator('.prep').count(), 0, 'Dienstag nur Sport');
+  await p.clock.setSystemTime(new Date('2027-01-17T10:00:00+01:00')); await p.clock.runFor(21000); await p.getByText('Vorbereitung für Montag').waitFor();
+  await tab(p, 'Woche'); await btn(p, 'Stundenplan').click(); await p.getByText('Ferien und freie Tage').click(); await btn(p, 'Hinzufügen').click(); await p.locator('#v-title').fill('FFF'); await p.locator('#v-from').fill('2027-01-18'); await p.locator('#v-to').fill('2027-01-22'); await btn(p, 'Sichern').click(); await btn(p, 'Fertig').click();
+  await tab(p, 'Heute'); await p.locator('.prep').waitFor({ state: 'detached' });
+});
+
 test('Gewohnheiten sortieren durch Ziehen', async () => {
   const p = await device();
   for (const n of ['AAA', 'BBB', 'CCC']) await habit(p, n);
@@ -249,6 +270,7 @@ test('Zweites Gerät: Code kopieren, auf leerem Gerät einfügen, falscher Code 
   const g = fakeGitHub(), clip = () => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.clip = t; }, readText: async () => window.clip || '' } }); };
   const a = await device({ github: g, time: null, init: clip }), b = await device({ github: g, time: null, init: clip });
   await habit(a, 'AAA'); await link(a); await a.getByText('Alles abgeglichen').waitFor();
+  await btn(a, 'Widget für den Home-Bildschirm').click(); await btn(a, 'Skript kopieren').click(); assert.match(await a.evaluate(() => window.clip), /^\/\/ Widget „Mein Jahr“/); await btn(a, 'Fertig').click();
   await btn(a, 'Weiteres Gerät hinzufügen').click(); await btn(a, 'Code kopieren').click(); const code = await a.evaluate(() => window.clip);
   await btn(b, 'Mit anderem Gerät verbinden').click();
   await b.evaluate(() => { window.clip = 'MJ1.abc'; }); await btn(b, 'Code einfügen').click(); await b.getByText('Das ist der Code für Claude').waitFor();

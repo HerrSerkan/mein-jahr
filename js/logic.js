@@ -89,6 +89,22 @@ class Logic {
   events(date) { return this.s.all('e').filter((e) => this.occurs(e, date)).sort((a, b) => (a.from || '').localeCompare(b.from || '') || (a.id < b.id ? -1 : 1)); }
   todos(date) { return this.s.all('d').filter((t) => t.date === date).sort((a, b) => (a.made ?? 0) - (b.made ?? 0) || (a.id < b.id ? -1 : 1)); }
 
+  // Stundenplan. Stunde: { day 0-6, n erste Stunde, len Anzahl, f Fach, room }. Fach: { name, prep }.
+  static TIMES = 'l_2027-00_zeiten';
+  lessons() { return this.s.all('l').filter((l) => l.id !== Logic.TIMES && this.s.get(l.f)).sort((a, b) => a.day - b.day || a.n - b.n); }
+  subjects() { return this.s.all('f').sort((a, b) => a.name.localeCompare(b.name, 'de')); }
+  times() { return this.s.get(Logic.TIMES)?.times || {}; }
+  breaks() { return this.s.all('x').sort((a, b) => a.from.localeCompare(b.from)); }
+  breakOn(date) { return this.breaks().find((x) => x.from <= date && date <= x.to); }
+  school(date) { return this.breakOn(date) ? [] : this.lessons().filter((l) => l.day === Dates.dow(date)); }
+  // Vorbereitung am Tag davor: jedes Fach des nächsten Tages einmal, ohne Fächer wie Sport
+  prep(date) {
+    const next = Dates.add(date, 1), ids = [...new Set(this.school(next).map((l) => l.f))];
+    const items = ids.map((f) => this.s.get(f)).filter((f) => f.prep !== false).map((f) => ({ f, on: !!this.s.get('p_' + date + '_' + f.id)?.on }));
+    return items.length ? { date, next, items, done: items.every((i) => i.on) } : null;
+  }
+  setPrep(date, f, on) { this.s.put({ id: 'p_' + date + '_' + f, date, f, on }); }
+
   // Zeitraum für die Übersicht: [{l, from, to}]
   period(range, anchor) {
     if (range === 0) { const w = Dates.week(anchor); return { from: w[0], to: w[6], parts: w.map((d, i) => ({ l: Dates.DAYS2[i], from: d, to: d })) }; }

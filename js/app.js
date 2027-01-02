@@ -52,6 +52,11 @@
   };
   const habitRow = ({ h, on, week, counts }, date, right) => `<button type="button" class="row ${counts ? '' : 'dim'}" data-k="${h.id}" data-act="habit" data-id="${h.id}" data-date="${date}" aria-pressed="${on}">${TICK}<span class="tx"><b>${esc(h.name)}</b>${h.extra ? `<small>${esc(h.extra)}</small>` : ''}${h.freq === 'week' ? `<small>${week} von ${h.times} diese Woche${week >= h.times ? ' – geschafft' : ''}</small>` : `<small>${h.freq === 'days' ? `${week} von ${h.days.length}` : week + '×'} diese Woche</small>`}</span>${right ? `<span class="val">${right}</span>` : ''}</button>`;
   const todoRow = (t) => { const g = t.goal && store.get(t.goal); return `<div class="row" data-k="${t.id}"><button type="button" class="tap ${t.done ? 'done' : ''}" data-act="todo" data-id="${t.id}" aria-pressed="${!!t.done}">${TICK}<span class="tx"><b>${esc(t.title)}</b>${g ? `<small>${esc(g.title)}</small>` : ''}</span></button>${iconBtn('info', 'editTodo', t.title + ' bearbeiten', `data-id="${t.id}"`)}</div>`; };
+  // Vorbereitung für den nächsten Schultag: eine Aufgabe, darunter die Fächer
+  const prepRow = (p) => `<div class="row col prep" data-k="prep"><button type="button" class="tap ${p.done ? 'done' : ''}" data-act="prepAll" data-date="${p.date}" aria-pressed="${p.done}">${TICK}<span class="tx"><b>Vorbereitung für ${Dates.DAYS[Dates.dow(p.next)]}</b><small>${p.items.filter((i) => i.on).length} von ${p.items.length} Fächern</small></span></button>${p.items.map((i) => `<button type="button" class="sub ${i.on ? 'done' : ''}" data-k="${i.f.id}" data-act="prepOne" data-date="${p.date}" data-id="${i.f.id}" aria-pressed="${i.on}">${TICK}<b>${esc(i.f.name)}</b></button>`).join('')}</div>`;
+  const dayTasks = (date) => { const p = L.prep(date), t = L.todos(date); return { rows: [...(p ? [prepRow(p)] : []), ...t.map(todoRow)], all: [...(p ? [p] : []), ...t] }; };
+  const hours = (l) => l.len > 1 ? `${l.n}.–${l.n + l.len - 1}. Stunde` : l.n + '. Stunde';
+  const clock = (l) => { const t = L.times(), a = t[l.n]?.[0], b = t[l.n + l.len - 1]?.[1]; return a ? a + (b ? '–' + b : '') : ''; };
   const todoCount = (ts) => { // wie viele Aufgaben des Tages erledigt sind
     const n = ts.filter((t) => t.done).length;
     return ts.length ? `<div class="count" data-k="count"><p class="left"><span>Aufgaben</span><b>${n === ts.length ? 'Alle ' + n + ' erledigt' : n + ' von ' + ts.length + ' erledigt'}</b></p><div class="segs" aria-hidden="true">${ts.map((_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div></div>` : '';
@@ -61,7 +66,7 @@
   // ---------- Bereiche ----------
   const pages = {
     heute() {
-      const left = L.yearLeft(today, YEAR), d = L.day(today), todos = L.todos(today), evs = L.events(today), loading = !store.recs.size && sync?.state === 'connecting';
+      const left = L.yearLeft(today, YEAR), d = L.day(today), plan = dayTasks(today), evs = L.events(today), loading = !store.recs.size && sync?.state === 'connecting';
       const segs = d.rows.filter((r) => r.counts).map((r) => `<i class="${r.on ? 'on' : ''}"></i>`).join('') || '<i></i>';
       return `<header class="hero"><div class="top"><h1>Heute, ${Dates.dayMonth(today)}</h1>${iconBtn('gear', 'settings', 'Einstellungen')}</div>
         <div class="nums"><div class="big" role="img" aria-label="${d.done} von ${d.total} geschafft">${d.done}<span>/${d.total}</span></div><div class="streak"><b>${L.streak(today)}</b>Tage in Folge</div></div>
@@ -70,10 +75,11 @@
       ${group('Checkliste', d.rows.length ? `<div class="list">${d.rows.map((r) => habitRow(r, today, L.count(r.h.id, YEAR + '-01-01', YEAR + '-12-31') + '× ' + YEAR)).join('')}</div>`
         : `<div class="card"><p class="sm">${loading ? 'Deine Einträge werden geladen …' : 'Noch keine Gewohnheiten. Leg deine erste an, dann kannst du sie hier jeden Tag abhaken.'}</p>${loading ? '' : '<button type="button" class="btn" data-act="newHabit">Gewohnheit anlegen</button>'}${!sync && !IN_CLAUDE ? '<button type="button" class="btn grey" data-act="join">Mit anderem Gerät verbinden</button>' : ''}</div>`,
         L.current().length ? '<button type="button" class="link" data-act="habits">Bearbeiten</button>' : '', 'check')}
-      ${group('Heute geplant', todoCount(todos) + list([...evs.map(eventRow), ...todos.map(todoRow)], 'Noch nichts geplant.'), '<button type="button" class="link" data-act="planToday">Planen</button>', 'plan')}`;
+      ${group('Heute geplant', todoCount(plan.all) + list([...evs.map(eventRow), ...plan.rows], 'Noch nichts geplant.'), '<button type="button" class="link" data-act="planToday">Planen</button>', 'plan')}`;
     },
 
     woche() {
+      if (ui.cal === 's') return timetable();
       const w = Dates.week(ui.day), m = Dates.ym(ui.day), month = ui.cal === 'm', name = ui.day === today ? 'heute' : Dates.DAYS[Dates.dow(ui.day)];
       const has = (d) => ({ e: L.events(d).length, t: L.todos(d).some((t) => !t.done) });
       const dots = (d) => { const x = has(d); return `<span class="dots">${x.e ? '<i></i>' : ''}${x.t ? '<i class="t"></i>' : ''}</span>`; };
@@ -81,16 +87,18 @@
       const weekGrid = `<div class="week">${w.map((d, i) => `<button type="button" data-act="day" data-v="${d}" class="${d === today ? 'now' : ''}" aria-pressed="${d === ui.day}" ${dayLabel(d)}>${Dates.DAYS2[i]}<b>${+d.slice(8)}</b>${dots(d)}</button>`).join('')}</div>`;
       const first = Dates.monday(m + '-01'), last = Dates.add(Dates.monday(Dates.inMonth(m, 31)), 6);
       const monthGrid = () => `<div class="card"><div class="month">${Dates.DAYS2.map((d) => `<span>${d}</span>`).join('')}${Dates.range(first, last).map((d) => `<button type="button" data-act="day" data-v="${d}" class="${d === today ? 'now' : ''} ${Dates.ym(d) === m ? '' : 'out'}" aria-pressed="${d === ui.day}" ${dayLabel(d)}>${+d.slice(8)}${dots(d)}</button>`).join('')}</div></div>`;
+      const tasks = dayTasks(ui.day), school = L.school(ui.day), free = L.breakOn(ui.day);
       const hs = ui.day <= today ? L.day(ui.day).rows : [];
       const plan = group('Tagesziele', `<div class="card"><label for="todo">Neues Tagesziel für ${name}</label><input id="todo" data-f="todo" data-enter="addTodo" enterkeyhint="done" autocomplete="off" value="${esc(ui.f.todo)}" placeholder="Was willst du schaffen?">
           <div class="inline"><select id="todoGoal" data-f="todoGoal" aria-label="Jahresziel zuordnen">${goalOpts(ui.f.todoGoal)}</select><button type="button" class="btn flat" data-act="addTodo">Hinzufügen</button></div></div>
-          ${todoCount(L.todos(ui.day))}${list(L.todos(ui.day).map(todoRow), 'Für ' + name + ' ist noch nichts geplant.')}`, '', 'todos');
+          ${todoCount(tasks.all)}${list(tasks.rows, 'Für ' + name + ' ist noch nichts geplant.')}`, '', 'todos');
       const evs = group('Termine', list(L.events(ui.day).map(eventRow), 'Keine Termine.'), '<button type="button" class="link" data-act="newEvent">Termin anlegen</button>', 'events');
       return `${head(month ? 'KW ' + Dates.kw(ui.day) : Dates.dayMonth(w[0]) + ' – ' + Dates.dayMonth(w[6]), month ? 'Kalender' : 'Woche', ui.day === today ? '' : '<button type="button" class="link" data-act="goToday">Heute</button>')}
-        ${seg('cal', [['w', 'Woche'], ['m', 'Monat']], ui.cal)}
+        ${calSeg()}
         <div class="group" data-k="cal-${ui.cal}">${pager('move', month ? Dates.month(m) : 'KW ' + Dates.kw(ui.day))}${month ? monthGrid() : weekGrid}<div class="legend"><span><i></i>Termin</span><span><i class="t"></i>offenes Tagesziel</span></div></div>
         ${head(Dates.short(ui.day), Dates.DAYS[Dates.dow(ui.day)]).replace('<h1>', '<h2 class="dayname">').replace('</h1>', '</h2>')}
         ${month ? evs + plan : plan + evs}
+        ${school.length || (free && L.lessons().length) ? group('Schule', list(school.map((l) => `<div class="row" data-k="${l.id}"><span class="tx"><b>${esc(L.s.get(l.f).name)}</b>${clock(l) || l.room ? `<small>${esc([clock(l), l.room].filter(Boolean).join(' · '))}</small>` : ''}</span><span class="val">${hours(l)}</span></div>`), 'Frei: ' + (free?.title || '')), '', 'school') : ''}
         ${hs.length ? group('Gewohnheiten', `<div class="list">${hs.map((r) => habitRow(r, ui.day)).join('')}</div>`, '', 'habits') : ''}`;
     },
 
@@ -135,6 +143,23 @@
       const J = JOURNAL[ui.j];
       return `${head('', 'Journal')}${seg('j', [...JOURNAL.map((x, i) => [i, x.tab]), [3, 'Reflexion']], ui.j, 'four')}${J ? journalList(J) : reflection()}`;
     }
+  };
+
+  const calSeg = () => seg('cal', [['w', 'Woche'], ['m', 'Monat'], ['s', 'Stundenplan']], ui.cal);
+  const timetable = () => {
+    const ls = L.lessons(), cols = ls.some((l) => l.day === 6) ? 7 : ls.some((l) => l.day === 5) ? 6 : 5, rows = Math.max(6, ...ls.map((l) => l.n + l.len - 1)), t = L.times(), now = Dates.dow(today);
+    const taken = new Set(ls.flatMap((l) => Array.from({ length: l.len }, (_, i) => l.day + '-' + (l.n + i))));
+    const cells = [];
+    for (let n = 1; n <= rows; n++) {
+      cells.push(`<div class="hr" style="grid-area:${n + 1}/1"><b>${n}</b>${t[n]?.[0] ? `<small>${esc(t[n][0])}</small>` : ''}</div>`);
+      for (let d = 0; d < cols; d++) if (!taken.has(d + '-' + n)) cells.push(`<button type="button" class="slot" style="grid-area:${n + 1}/${d + 2}" data-act="newLesson" data-day="${d}" data-n="${n}" aria-label="${Dates.DAYS[d]}, ${n}. Stunde: Fach eintragen"></button>`);
+    }
+    for (const l of ls) cells.push(`<button type="button" class="les ${l.day === now ? 'now' : ''}" style="grid-area:${l.n + 1}/${l.day + 2}/span ${l.len}" data-act="editLesson" data-id="${l.id}" aria-label="${Dates.DAYS[l.day]}, ${hours(l)}: ${esc(store.get(l.f).name)}"><b lang="de">${esc(store.get(l.f).name)}</b>${l.room ? `<small>${esc(l.room)}</small>` : ''}</button>`);
+    const br = L.breakOn(today);
+    return `${head(br ? 'Gerade frei: ' + br.title : 'KW ' + Dates.kw(today), 'Stundenplan')}${calSeg()}
+      <div class="tt" data-k="tt" style="grid-template-columns:34px repeat(${cols},minmax(0,1fr))">${Array.from({ length: cols }, (_, d) => `<span class="${d === now ? 'now' : ''}" style="grid-area:1/${d + 2}">${Dates.DAYS2[d]}</span>`).join('')}${cells.join('')}</div>
+      <p class="small">Tippe auf ein leeres Feld, um ein Fach einzutragen. Am Tag davor steht unter „Heute geplant“ automatisch die Vorbereitung.</p>
+      <div class="list"><button type="button" class="row" data-act="subjects"><span class="tx"><b>Fächer</b><small>Welche du vorbereiten musst</small></span><span class="val">${icon('right', 21)}</span></button><button type="button" class="row" data-act="hoursEdit"><span class="tx"><b>Uhrzeiten</b><small>Wann jede Stunde beginnt und endet</small></span><span class="val">${icon('right', 21)}</span></button><button type="button" class="row" data-act="breaks"><span class="tx"><b>Ferien und freie Tage</b><small>Dann gibt es keine Vorbereitung</small></span><span class="val">${icon('right', 21)}</span></button></div>`;
   };
 
   const JOURNAL = [
@@ -183,6 +208,7 @@
   const vin = (v, k, label, attrs = '') => vfield('v-' + k, label, `<input id="v-${k}" data-v="${k}" autocomplete="off" value="${esc(v[k])}" ${attrs}>`);
   const varea = (v, k, label, ph = '') => vfield('v-' + k, label, `<textarea id="v-${k}" data-v="${k}" placeholder="${esc(ph)}">${esc(v[k])}</textarea>`);
   const del = (act, label) => `<button type="button" class="btn danger" data-act="${act}">${label}</button>`;
+  const stepper = (label, k, val) => `<div class="between"><span class="step"><span>${label}</span></span><span class="step"><button type="button" data-act="bump" data-key="${k}" data-n="-1" aria-label="${label}: weniger">${icon('minus', 21)}</button><b>${val}</b><button type="button" data-act="bump" data-key="${k}" data-n="1" aria-label="${label}: mehr">${icon('plus', 21)}</button></span></div>`;
   const sheets = {
     habits: { title: 'Gewohnheiten', body: () => `<div class="list" data-sort="h">${L.current().map((h) => `<div class="row" data-k="${h.id}" data-id="${h.id}"><button type="button" class="tap" data-act="editHabit" data-id="${h.id}"><span class="tx"><b>${esc(h.name)}</b><small>${L.rhythm(h)}</small></span></button><button type="button" class="icon drag" aria-label="${esc(h.name)} verschieben, mit Pfeiltasten hoch oder runter">${icon('grip')}</button></div>`).join('') || empty('Noch keine Gewohnheiten.')}</div><button type="button" class="btn" data-act="newHabit">Neue Gewohnheit</button>` },
     habit: {
@@ -201,6 +227,16 @@
         <div class="field"><button type="button" class="btn grey" data-act="ideas">Vorschläge holen</button><p class="small">Kopiert dieses Ziel mit Notiz und Tageszielen und den Stand deiner Gewohnheiten als Frage für Claude.</p></div>
         ${v.id ? group('Tagesziele dazu', list(store.all('d').filter((t) => t.goal === v.id).sort((a, b) => b.date.localeCompare(a.date)).map((t) => `<div class="row ${t.done ? 'done' : ''}" data-k="${t.id}"><span class="tx"><b>${esc(t.title)}</b></span><span class="val">${Dates.short(t.date)}</span></div>`), 'Noch keine. Im Bereich Woche kannst du Tagesziele diesem Ziel zuordnen.')) + del('delGoal', 'Ziel löschen') : ''}`
     },
+    lesson: {
+      title: (v) => v.id ? 'Stunde' : 'Neue Stunde', save: 'saveLesson', body: (v) => `<div class="card"><p class="sm">Fach</p><div class="chips">${L.subjects().map((f) => `<button type="button" class="chip" data-act="vSub" data-v="${f.id}" aria-pressed="${f.id === v.f}">${esc(f.name)}</button>`).join('')}<button type="button" class="chip" data-act="newSubject">+ Fach</button></div></div>
+        <div class="card"><p class="sm">Tag</p><div class="wdays">${Dates.DAYS2.map((n, i) => `<button type="button" class="chip" data-act="vDay" data-v="${i}" aria-label="${Dates.DAYS[i]}" aria-pressed="${i === v.day}">${n}</button>`).join('')}</div>${stepper('Beginnt in Stunde', 'n', v.n)}${stepper('Wie viele Stunden', 'len', v.len)}</div>
+        <div class="card">${vin(v, 'room', 'Raum (freiwillig)')}</div>${v.id ? del('delLesson', 'Stunde löschen') : ''}`
+    },
+    subjects: { title: 'Fächer', body: () => `${list(L.subjects().map((f) => `<button type="button" class="row" data-k="${f.id}" data-act="editSubject" data-id="${f.id}"><span class="tx"><b>${esc(f.name)}</b><small>${f.prep === false ? 'Ohne Vorbereitung' : 'Mit Vorbereitung'}</small></span><span class="val">${icon('right', 21)}</span></button>`), 'Noch keine Fächer.')}<button type="button" class="btn" data-act="newSubject">Neues Fach</button>` },
+    subject: { title: (v) => v.id ? 'Fach' : 'Neues Fach', save: 'saveSubject', body: (v) => `<div class="card">${vin(v, 'name', 'Name', 'data-enter="saveSubject" enterkeyhint="done" placeholder="Name des Fachs"')}</div><div class="list"><button type="button" class="row" data-act="vPrep" aria-pressed="${v.prep}">${TICK}<span class="tx"><b>Muss ich vorbereiten</b><small>Erscheint am Tag davor in der Vorbereitung</small></span></button></div>${v.id ? del('delSubject', 'Fach löschen') : ''}` },
+    hours: { title: 'Uhrzeiten', save: 'saveHours', body: (v) => `<div class="card">${Array.from({ length: 12 }, (_, i) => i + 1).map((n) => `<div class="hours"><b>${n}.</b><input type="time" id="v-a${n}" data-v="a${n}" aria-label="${n}. Stunde, Beginn" value="${esc(v['a' + n])}"><input type="time" id="v-b${n}" data-v="b${n}" aria-label="${n}. Stunde, Ende" value="${esc(v['b' + n])}"></div>`).join('')}</div>` },
+    breaks: { title: 'Ferien und freie Tage', body: () => `${list(L.breaks().map((x) => `<button type="button" class="row" data-k="${x.id}" data-act="editBreak" data-id="${x.id}"><span class="tx"><b>${esc(x.title)}</b><small>${Dates.short(x.from)}${x.to !== x.from ? ' – ' + Dates.short(x.to) : ''}</small></span><span class="val">${icon('right', 21)}</span></button>`), 'Noch nichts eingetragen.')}<button type="button" class="btn" data-act="newBreak">Hinzufügen</button>` },
+    brk: { title: 'Ferien oder freier Tag', save: 'saveBreak', body: (v) => `<div class="card">${vin(v, 'title', 'Name', 'placeholder="z. B. Osterferien"')}<div class="two">${vin(v, 'from', 'Erster freier Tag', 'type="date"')}${vin(v, 'to', 'Letzter freier Tag', 'type="date"')}</div></div>${v.id ? del('delBreak', 'Löschen') : ''}` },
     pickTop: { title: 'Top 3 wählen', body: (v) => `${list(L.goals().filter((g) => !g.top && !g.done).map((g) => `<button type="button" class="row" data-k="${g.id}" data-act="setTop" data-id="${g.id}" data-n="${v.n}"><span class="tx"><b>${esc(g.title)}</b></span></button>`), 'Leg zuerst ein Ziel an, dann kannst du es hier auswählen.')}<button type="button" class="btn" data-act="newGoal" data-top="${v.n}">Neues Ziel</button>` },
     frage: { title: 'Für Claude', body: (v) => `<div class="card">${varea(v, 'text', 'Text markieren, kopieren und bei Claude einfügen')}</div>` },
     cats: { title: 'Kategorien', body: () => `${list(L.cats().map((c) => `<button type="button" class="row" data-k="${c.id}" data-act="editCat" data-id="${c.id}"><span class="tx"><b>${esc(c.name)}</b></span><span class="val">${icon('right', 21)}</span></button>`), 'Noch keine Kategorien.')}<button type="button" class="btn" data-act="newCat">Neue Kategorie</button>` },
@@ -209,7 +245,7 @@
     settings: {
       title: 'Einstellungen', body: () => {
         const [a, b] = syncText();
-        return `${group('Alle Geräte', `<div class="list"><div class="row"><span class="tx"><b>${esc(a)}</b><small>${esc(b)}</small></span></div>${sync ? '<button type="button" class="row link" data-act="syncNow">Jetzt abgleichen</button>' : ''}${IN_CLAUDE ? '' : sync ? '<button type="button" class="row link" data-act="addDevice">Weiteres Gerät hinzufügen</button><button type="button" class="row danger" data-act="unlink">Verbindung auf diesem Gerät trennen</button>' : '<button type="button" class="row link" data-act="join">Mit Code verbinden</button><button type="button" class="row link" data-act="link">Erstes Gerät einrichten</button>'}</div>`)}
+        return `${group('Alle Geräte', `<div class="list"><div class="row"><span class="tx"><b>${esc(a)}</b><small>${esc(b)}</small></span></div>${sync ? '<button type="button" class="row link" data-act="syncNow">Jetzt abgleichen</button>' : ''}${IN_CLAUDE ? '' : sync ? '<button type="button" class="row link" data-act="addDevice">Weiteres Gerät hinzufügen</button><button type="button" class="row link" data-act="widget">Widget für den Home-Bildschirm</button><button type="button" class="row danger" data-act="unlink">Verbindung auf diesem Gerät trennen</button>' : '<button type="button" class="row link" data-act="join">Mit Code verbinden</button><button type="button" class="row link" data-act="link">Erstes Gerät einrichten</button>'}</div>`)}
         ${IN_CLAUDE ? '' : group('Claude trägt ein', `<div class="list"><div class="row"><span class="tx"><b>${post.key ? 'Freigeschaltet' : 'Noch nicht freigeschaltet'}</b><small>${post.key ? 'Was du Claude im Chat sagst, erscheint hier von selbst. Claude kann deine Einträge nicht lesen.' : 'Claude kann dann im Chat für dich eintragen, aber nichts lesen.'}</small></span></div><button type="button" class="row link" data-act="postCode">${post.key ? 'Code noch einmal zeigen' : 'Claude freischalten'}</button>${post.key ? '<button type="button" class="row danger" data-act="postOff">Claude sperren</button>' : ''}</div>`)}
         ${group('Backup', `<div class="list">${IN_CLAUDE && !downloads ? '' : '<button type="button" class="row link" data-act="export">Alles als Datei sichern</button>'}<button type="button" class="row link" data-act="import">Backup einlesen</button></div>`)}
         ${IN_CLAUDE || matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '' : group('Als App auf iPhone und iPad', '<div class="card"><ol class="steps"><li>Diese Seite in Safari öffnen.</li><li>Auf Teilen tippen.</li><li>„Zum Home-Bildschirm“ wählen.</li></ol></div>')}
@@ -219,6 +255,11 @@
     link: {
       title: 'Erstes Gerät', save: 'doLink', saveLabel: 'Verbinden', body: (v) => `${v.err ? `<div class="card"><p class="danger" role="alert">${esc(v.err)}</p></div>` : ''}
         <div class="card"><p class="sm">Deine Einträge liegen in einem privaten Repository in deinem GitHub-Konto. Nur du kannst sie lesen.</p><ol class="steps"><li><a href="https://github.com/new" target="_blank" rel="noopener">Neues Repository anlegen</a>, unbedingt „Private“ wählen.</li><li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Zugangsschlüssel erstellen</a>: nur dieses Repository auswählen, bei „Contents“ „Read and write“ erlauben.</li><li>Beides hier eintragen.</li></ol>${vin(v, 'repo', 'Repository', 'autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="name/repository"')}${vin(v, 'token', 'Zugangsschlüssel', 'type="password" autocapitalize="none" autocorrect="off" spellcheck="false"')}</div>`
+    },
+    widget: {
+      title: 'Widget', body: (v) => `<div class="card"><p class="sm">Zeigt deinen Stand von heute auf dem Home-Bildschirm. Abhaken geht weiter nur in der App.</p><ol class="steps"><li>Lade die kostenlose App <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a>.</li><li>Kopiere hier das Skript. Tippe in Scriptable oben rechts auf +, füge es ein und nenn es „Mein Jahr“.</li></ol><button type="button" class="btn" data-act="copyWidget" ${v.code ? '' : 'disabled'}>${v.code ? 'Skript kopieren' : v.err || 'Wird geladen …'}</button></div>
+        <div class="card"><ol class="steps" start="3"><li>Kopiere den Code. Starte das Skript in Scriptable mit dem Dreieck und füge den Code dort ein. Er ist geheim wie ein Passwort.</li></ol><button type="button" class="btn grey" data-act="copyCode">Code kopieren</button></div>
+        <div class="card"><ol class="steps" start="4"><li>Halte den Home-Bildschirm gedrückt und füge ein Widget von Scriptable hinzu.</li><li>Halte das neue Widget gedrückt, tippe auf „Widget bearbeiten“ und wähle bei „Script“ „Mein Jahr“.</li></ol></div>`
     },
     join: {
       title: 'Mit Code verbinden', save: 'doLink', saveLabel: 'Verbinden', body: (v) => `${v.err ? `<div class="card"><p class="danger" role="alert">${esc(v.err)}</p></div>` : ''}
@@ -386,6 +427,39 @@
     },
     delEvent() { const id = top().v.id; askDelete('Termin löschen?', top().v.rep ? 'Alle Wiederholungen verschwinden, auch vergangene.' : '', () => store.remove(id)); },
 
+    prepOne: (d) => L.setPrep(d.date, d.id, !store.get('p_' + d.date + '_' + d.id)?.on),
+    prepAll(d) { const p = L.prep(d.date); for (const i of p.items) if (i.on === p.done) L.setPrep(d.date, i.f.id, !p.done); },
+    newLesson: (d) => open('lesson', { f: '', day: +d.day, n: +d.n, len: 1, room: '' }),
+    editLesson: (d) => { const l = store.get(d.id); open('lesson', { id: l.id, f: l.f, day: l.day, n: l.n, len: l.len, room: l.room || '' }); },
+    vSub(d) { top().v.f = d.v; render(); },
+    vDay(d) { top().v.day = +d.v; render(); },
+    bump(d) { const v = top().v, max = d.key === 'n' ? 12 : 13 - v.n; v[d.key] = Math.max(1, Math.min(max, v[d.key] + +d.n)); v.len = Math.min(v.len, 13 - v.n); render(); },
+    saveLesson() {
+      const v = top().v; if (!store.get(v.f)) { toast('Wähle ein Fach.'); return; }
+      const clash = L.lessons().find((l) => l.id !== v.id && l.day === v.day && l.n < v.n + v.len && v.n < l.n + l.len);
+      if (clash) { toast('Dort steht schon ' + store.get(clash.f).name + '.'); return; }
+      store.put({ id: v.id || store.newId('l'), ...pick(v, ['f', 'day', 'n', 'len', 'room']) }); close();
+    },
+    delLesson() { const id = top().v.id; askDelete('Stunde löschen?', '', () => store.remove(id)); },
+    subjects: () => open('subjects'),
+    newSubject: () => open('subject', { name: '', prep: true }),
+    editSubject: (d) => { const f = store.get(d.id); open('subject', { id: f.id, name: f.name, prep: f.prep !== false }); },
+    vPrep() { const v = top().v; v.prep = !v.prep; render(); },
+    saveSubject() {
+      const v = top().v; if (!need(v, 'name', 'Gib dem Fach einen Namen.')) return;
+      const id = v.id || store.newId('f'); store.put({ id, name: v.name.trim(), prep: v.prep }); ui.sheets.pop();
+      if (!v.id && top()?.kind === 'lesson') top().v.f = id;
+      render();
+    },
+    delSubject() { const id = top().v.id, ls = store.all('l').filter((l) => l.f === id); askDelete('Fach löschen?', ls.length ? 'Seine Stunden verschwinden auch aus dem Stundenplan.' : '', () => store.remove(id, ...ls.map((l) => l.id))); },
+    hoursEdit() { const t = L.times(), v = {}; for (let n = 1; n <= 12; n++) { v['a' + n] = t[n]?.[0] || ''; v['b' + n] = t[n]?.[1] || ''; } open('hours', v); },
+    saveHours() { const v = top().v, times = {}; for (let n = 1; n <= 12; n++) times[n] = [v['a' + n], v['b' + n]]; store.put({ id: Logic.TIMES, times }); close(); },
+    breaks: () => open('breaks'),
+    newBreak: () => open('brk', { title: '', from: today, to: today }),
+    editBreak: (d) => { const x = store.get(d.id); open('brk', { id: x.id, title: x.title, from: x.from, to: x.to }); },
+    saveBreak() { const v = top().v; if (!need(v, 'title', 'Gib einen Namen ein.') || !need(v, 'from', 'Wähle den ersten Tag.')) return; const to = v.to || v.from; if (to < v.from) { toast('Der letzte Tag liegt vor dem ersten.'); return; } store.put({ id: v.id || store.newId('x'), title: v.title.trim(), from: v.from, to }); close(); },
+    delBreak() { const id = top().v.id; askDelete('Löschen?', '', () => store.remove(id)); },
+
     pickCat(d) { ui.f.cat = ui.f.cat === d.v ? '' : d.v; saveDraft(); render(); },
     addGoal() {
       const title = (ui.f.goal || '').trim(); if (!title) { $('#goal').focus(); return; }
@@ -472,6 +546,12 @@
     link: () => open('link', { repo: '', token: '', code: '', err: '' }),
     join: () => open('join', { repo: '', token: '', code: '', err: '' }),
     addDevice: () => open('addDevice'),
+    async widget() {
+      open('widget', { code: '', err: '' }); const s = top();
+      try { const r = await fetch('widget/mein-jahr-widget.js'); if (!r.ok) throw 0; s.v.code = await r.text(); } catch (e) { s.v.err = 'Dafür brauchst du Internet'; }
+      render();
+    },
+    copyWidget() { const t = top().v.code; navigator.clipboard.writeText(t).then(() => toast('Skript kopiert'), () => open('frage', { text: t })); },
     async pasteCode() {
       const s = top();
       try { s.v.code = (await navigator.clipboard.readText()).trim(); s.v.err = ''; } catch (e) { toast('Halte das Feld gedrückt und tippe auf „Einsetzen“.'); document.getElementById('v-code')?.focus(); return; }
